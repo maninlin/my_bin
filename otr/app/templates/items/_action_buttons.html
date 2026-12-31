@@ -1,0 +1,131 @@
+{% set editing = editing|default(false) %}
+{% set full_open = full_open|default(false) %}
+<div class="action-bar d-flex flex-wrap gap-1 align-items-center">
+    <button type="button" class="btn btn-sm btn-toggle-gallery btn-gallery-closed"
+            id="btn-gallery-{{ item.system_id }}"
+            onclick="toggleGallery('{{ item.system_id }}')">{{ tb('gallery', count=item.gallery_image_count) }}</button>
+
+{% if item.is_onway %}
+    <form method="post" action="{{ url_for('items.item_action', system_id=item.system_id, action='stock_in') }}" class="d-inline action-form">
+        <input type="hidden" name="_full" value="{{ '1' if full_open else '0' }}">
+        <input type="hidden" name="_edit" value="{{ '1' if editing else '0' }}">
+        <button type="submit" class="btn btn-sm btn-outline-primary">{{ tb('action.stock_in') }}</button>
+    </form>
+    {% if list_view|default('normal') != 'clear' %}
+    {% include "items/_onway_delete_button.html" %}
+    {% endif %}
+{% elif not item.is_suspended %}
+
+    {% if not item.handling_method and not item.is_in_repair %}
+    <div class="dropdown d-inline" data-bs-boundary="viewport">
+        <button class="btn btn-sm btn-outline-primary dropdown-toggle" type="button"
+                data-bs-toggle="dropdown"
+                data-bs-popper-config='{"strategy":"fixed"}'>{{ tb('action.choose_handling') }}</button>
+        <ul class="dropdown-menu">
+            {% for key, label in handling_method_options.items() %}
+            <li>
+                {% if key == 'other' %}
+                <button type="button" class="dropdown-item"
+                        onclick="openOtherHandling('{{ item.system_id }}')">{{ label }}</button>
+                {% else %}
+                <form method="post" action="{{ url_for('items.item_action', system_id=item.system_id, action='set_handling') }}" class="action-form">
+                    <input type="hidden" name="handling_method" value="{{ key }}">
+                    <input type="hidden" name="_full" value="{{ '1' if full_open else '0' }}">
+                    <input type="hidden" name="_edit" value="{{ '1' if editing else '0' }}">
+                    <button type="submit" class="dropdown-item">{{ label }}</button>
+                </form>
+                {% endif %}
+            </li>
+            {% endfor %}
+        </ul>
+    </div>
+    {% endif %}
+
+    {% if item.show_me_workflow %}
+        {% if not item.has_list_price %}
+        <button type="button" class="btn btn-sm btn-outline-primary"
+                onclick="openSetPrice('{{ item.system_id }}')">{{ tb('action.set_price') }}</button>
+        {% else %}
+        {% if item.is_me_photo == 'yes' %}
+        <button type="button" class="btn btn-sm btn-secondary" disabled>{{ tb('action.me_photo_done') }}</button>
+        {% else %}
+        <form method="post" action="{{ url_for('items.item_action', system_id=item.system_id, action='me_photo') }}" class="d-inline action-form">
+            <input type="hidden" name="_full" value="{{ '1' if full_open else '0' }}">
+            <input type="hidden" name="_edit" value="{{ '1' if editing else '0' }}">
+            <button type="submit" class="btn btn-sm btn-outline-primary">{{ tb('action.me_photo') }}</button>
+        </form>
+        {% endif %}
+        {% if item.is_listed == 'yes' %}
+        <button type="button" class="btn btn-sm btn-secondary" disabled>{{ tb('action.list_done') }}</button>
+        {% else %}
+        <form method="post" action="{{ url_for('items.item_action', system_id=item.system_id, action='list') }}" class="d-inline action-form">
+            <input type="hidden" name="_full" value="{{ '1' if full_open else '0' }}">
+            <input type="hidden" name="_edit" value="{{ '1' if editing else '0' }}">
+            <button type="submit" class="btn btn-sm btn-outline-primary">{{ tb('action.list') }}</button>
+        </form>
+        {% endif %}
+        {% if item.is_sold == 'yes' %}
+        <button type="button" class="btn btn-sm btn-secondary" disabled>{{ tb('action.sell_done') }}</button>
+        {% else %}
+        <form method="post" action="{{ url_for('items.item_action', system_id=item.system_id, action='sell') }}" class="d-inline action-form">
+            <input type="hidden" name="_full" value="{{ '1' if full_open else '0' }}">
+            <input type="hidden" name="_edit" value="{{ '1' if editing else '0' }}">
+            <button type="submit" class="btn btn-sm btn-outline-primary">{{ tb('action.sell') }}</button>
+        </form>
+        {% endif %}
+        {% if item.shipped_at is not none %}
+        <button type="button" class="btn btn-sm btn-secondary" disabled>{{ tb('action.ship_done') }}</button>
+        {% else %}
+        <form method="post" action="{{ url_for('items.item_action', system_id=item.system_id, action='ship') }}" class="d-inline action-form">
+            <input type="hidden" name="_full" value="{{ '1' if full_open else '0' }}">
+            <input type="hidden" name="_edit" value="{{ '1' if editing else '0' }}">
+            <button type="submit" class="btn btn-sm btn-outline-primary">{{ tb('action.ship') }}</button>
+        </form>
+        {% endif %}
+        {% if item.is_deal_closed == 'yes' %}
+        <button type="button" class="btn btn-sm btn-secondary" disabled>{{ tb('action.deal_done') }}</button>
+        {% else %}
+        <form method="post" action="{{ url_for('items.item_action', system_id=item.system_id, action='deal') }}" class="d-inline action-form">
+            <input type="hidden" name="_full" value="{{ '1' if full_open else '0' }}">
+            <input type="hidden" name="_edit" value="{{ '1' if editing else '0' }}">
+            <button type="submit" class="btn btn-sm btn-outline-primary">{{ tb('action.deal') }}</button>
+        </form>
+        {% endif %}
+        {% endif %}
+    {% endif %}
+
+    {% if item.show_handling_field and not item.is_workflow_complete %}
+        {% set hand_labels = {'xiao_mo': tb('action.hand_xiao_mo'), 'xy': tb('action.hand_xy'), 'other': tb('action.hand_other')} %}
+        {% if item.handling_method in hand_labels %}
+        <form method="post" action="{{ url_for('items.item_action', system_id=item.system_id, action='hand_off') }}" class="d-inline action-form">
+            <input type="hidden" name="_full" value="{{ '1' if full_open else '0' }}">
+            <input type="hidden" name="_edit" value="{{ '1' if editing else '0' }}">
+            <button type="submit" class="btn btn-sm btn-outline-primary">{{ hand_labels[item.handling_method] }}</button>
+        </form>
+        {% endif %}
+    {% elif item.show_handling_field and item.is_workflow_complete %}
+        <button type="button" class="btn btn-sm btn-secondary" disabled>{{ tb('action.handed_done') }}</button>
+    {% endif %}
+
+{% if item.show_repair_actions and not item.is_workflow_complete %}
+        {% if item.is_in_repair %}
+            {% if item.repair_status == 'need_not_sent' %}
+            <form method="post" action="{{ url_for('items.item_action', system_id=item.system_id, action='send_repair') }}" class="d-inline action-form">
+                <input type="hidden" name="_full" value="{{ '1' if full_open else '0' }}">
+                <input type="hidden" name="_edit" value="{{ '1' if editing else '0' }}">
+                <button type="submit" class="btn btn-sm btn-outline-warning">{{ tb('action.send_repair') }}</button>
+            </form>
+            {% elif item.repair_status == 'sent_repairing' %}
+            <form method="post" action="{{ url_for('items.item_action', system_id=item.system_id, action='repair_done') }}" class="d-inline action-form">
+                <input type="hidden" name="_full" value="{{ '1' if full_open else '0' }}">
+                <input type="hidden" name="_edit" value="{{ '1' if editing else '0' }}">
+                <button type="submit" class="btn btn-sm btn-outline-warning">{{ tb('action.repair_done') }}</button>
+            </form>
+            {% endif %}
+        {% else %}
+        <button type="button" class="btn btn-sm btn-outline-warning"
+                onclick="openNeedRepair('{{ item.system_id }}')">{{ tb('action.need_repair') }}</button>
+        {% endif %}
+    {% endif %}
+{% endif %}
+</div>

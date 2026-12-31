@@ -1,0 +1,64 @@
+<form method="post" action="{{ url_for('items.edit_item', system_id=item.system_id) }}" class="summary-edit-form">
+    <div class="summary-fields d-flex flex-wrap gap-2 align-items-center">
+        {% include "items/_overall_status.html" %}
+        <span class="field-value field-date">{{ item.format_date(item.purchased_at) if item.purchased_at else item.created_at.strftime('%Y-%m-%d') }}</span>
+        <input type="text" class="form-control form-control-sm field-input field-user-code" name="user_code"
+               placeholder="用户编号" value="{{ item.user_code or '' }}">
+        <input type="text" class="form-control form-control-sm field-input field-name" name="name"
+               placeholder="商品名字" value="{{ item.name or '' }}">
+        <input type="text" class="form-control form-control-sm field-input field-description" name="description"
+               placeholder="细节描述" value="{{ item.description or '' }}">
+        <select class="form-select form-select-sm field-input" name="owner" title="物品所属">
+            <option value="">未填</option>
+            {% for key, label in owner_options.items() %}
+            <option value="{{ key }}" {% if item.owner == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+
+        {% if item.show_me_workflow %}
+        <input type="number" step="1" min="0" class="form-control form-control-sm field-input" name="list_price"
+               placeholder="价格" value="{{ item.list_price if item.list_price is not none else '' }}">
+        {% endif %}
+        {% if item.show_me_fields %}
+        <select class="form-select form-select-sm field-input" name="is_listed" title="已上架">
+            <option value="">未上架</option>
+            {% for key, opt_label in listed_status_options.items() %}
+            <option value="{{ key }}" {% if item.is_listed == key %}selected{% endif %}>{{ opt_label }}</option>
+            {% endfor %}
+        </select>
+        <select class="form-select form-select-sm field-input" name="is_sold" title="已售出">
+            <option value="">未售出</option>
+            {% for key, opt_label in sold_status_options.items() %}
+            <option value="{{ key }}" {% if item.is_sold == key %}selected{% endif %}>{{ opt_label }}</option>
+            {% endfor %}
+        </select>
+        <select class="form-select form-select-sm field-input" name="is_deal_closed" title="已成交">
+            <option value="">未成交</option>
+            {% for key, opt_label in deal_status_options.items() %}
+            <option value="{{ key }}" {% if item.is_deal_closed == key %}selected{% endif %}>{{ opt_label }}</option>
+            {% endfor %}
+        </select>
+        {% endif %}
+
+        {% if item.show_repair_fields %}
+        <select class="form-select form-select-sm field-input" name="repair_status" title="维修状态">
+            <option value="">维修状态</option>
+            {% for key, label in repair_status_options.items() %}
+            <option value="{{ key }}" {% if item.repair_status == key %}selected{% endif %}>{{ label }}</option>
+            {% endfor %}
+        </select>
+        <input type="text" class="form-control form-control-sm field-input" name="repair_person"
+               placeholder="维修者" value="{{ item.repair_person or '' }}">
+        {% endif %}
+
+        {% if item.show_handling_field %}
+        <input type="text" class="form-control form-control-sm field-input" readonly
+               value="{{ item.label_for('handling_method', item.handling_method) }}">
+        {% endif %}
+    </div>
+    <div class="mt-2 d-flex gap-2">
+        <button type="submit" class="btn btn-sm btn-primary">{{ tb('common.save') }}</button>
+        <button type="button" class="btn btn-sm btn-outline-secondary"
+                onclick="cancelEdit('{{ item.system_id }}')">{{ tb('common.cancel') }}</button>
+    </div>
+</form>

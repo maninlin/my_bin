@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+
+{% block title %}快捷观察 - {{ app_brand }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3 observe-page-header">
+    <h1 class="h4 mb-0">快捷观察</h1>
+    <a href="{{ url_for('items.list_items') }}" class="btn btn-sm btn-outline-secondary">返回列表</a>
+</div>
+
+<div id="observe-list" class="observe-list">
+    {% for row in observe_rows %}
+    {% include "observe/_row.html" %}
+    {% else %}
+    <div class="observe-empty text-muted">（无）</div>
+    {% endfor %}
+</div>
+
+{% include "observe/_edit_overlay.html" %}
+{% include "items/_item_action_modals.html" %}
+{% endblock %}
+
+{% block scripts %}
+{% include "items/_item_card_scripts.html" %}
+{% include "observe/_list_scripts.html" %}
+{% endblock %}

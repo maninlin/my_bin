@@ -1,0 +1,941 @@
+<!DOCTYPE html>
+<html lang="{{ 'en' if ui_locale == 'en' else 'zh-CN' }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>{% block title %}{{ app_brand }}{% endblock %}</title>
+    <link href="{{ url_for('static', filename='vendor/bootstrap/bootstrap.min.css') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='style.css', v='14') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='pwcn-otr.css', v='72') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='otr-motion.css', v='16') }}" rel="stylesheet">
+    <script>
+        var brands = navigator.userAgentData && navigator.userAgentData.brands;
+        var chromium = (brands && brands.some(function (b) { return b.brand === 'Chromium'; })) ||
+            /\b(?:Chrome|Chromium|Edg)\/\d+/.test(navigator.userAgent);
+        if (chromium && !/Firefox|FxiOS|CriOS|EdgiOS/.test(navigator.userAgent)) {
+            document.documentElement.classList.add('lg-refract');
+        }
+    </script>
+</head>
+<body data-logged-in-user="{{ logged_in_user or '' }}"
+      data-user-access="{{ user_access|default(0) }}"
+      class="pwcn otr-pwcn{% if logged_in_user and not can_write %} access-readonly{% endif %}{% if request.endpoint == 'items.list_onway' %} page-onway{% endif %}">
+    {% include '_loadbar.html' %}
+    <script>
+        window.APP_ROOT = {{ app_root|tojson }};
+        window.I18N = {{ i18n_messages|tojson }};
+        window.I18N_BUTTONS = {{ i18n_buttons|tojson }};
+        window.t = function (key, vars) {
+            var s = (window.I18N && window.I18N[key]) || key;
+            if (vars) {
+                Object.keys(vars).forEach(function (k) {
+                    s = String(s).split('{' + k + '}').join(String(vars[k]));
+                });
+            }
+            return s;
+        };
+        window.tb = function (key, vars) {
+            var s = (window.I18N_BUTTONS && window.I18N_BUTTONS[key]) || key;
+            if (vars) {
+                Object.keys(vars).forEach(function (k) {
+                    s = String(s).split('{' + k + '}').join(String(vars[k]));
+                });
+            }
+            return s;
+        };
+    </script>
+
+    <a class="pwcn-skip" href="#pwcn-main">跳到正文</a>
+    <a class="pwcn-skip" href="#pwcn-nav">跳到导航</a>
+    <a class="pwcn-skip" href="#pwcn-search-input">跳到搜索</a>
+
+    <input type="checkbox" id="pwcn-nav-toggle" class="pwcn-nav-checkbox" hidden>
+    <div class="pwcn-shell">
+        <aside class="pwcn-sidebar" id="pwcn-nav">
+            <div class="pwcn-sidebar-top">
+                <label class="pwcn-icon-btn pwcn-nav-close" for="pwcn-nav-toggle" aria-label="关闭导航">
+                    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
+                </label>
+            </div>
+            <nav class="pwcn-nav" aria-label="站点导航">
+                <a class="{% if request.endpoint == 'items.list_items' %}is-current{% endif %}"
+                   href="{{ url_for('items.list_items') }}">商品列表</a>
+                <a class="{% if request.endpoint == 'items.list_onway' %}is-current{% endif %}"
+                   href="{{ url_for('items.list_onway') }}">路上</a>
+                {% if can_full_nav %}
+                <a href="{{ url_for('items.list_items', cmd='1') }}">指令</a>
+                <a class="{% if request.endpoint == 'observe.observe_page' %}is-current{% endif %}"
+                   href="{{ url_for('observe.observe_page') }}">快捷观察</a>
+                <a class="{% if request.endpoint == 'todos.list_todos' %}is-current{% endif %}"
+                   href="{{ url_for('todos.list_todos') }}">待办</a>
+                <a class="{% if request.endpoint and request.endpoint.startswith('agent.') %}is-current{% endif %}"
+                   href="{{ url_for('agent.agent_page') }}">Agent</a>
+                {% endif %}
+                <a class="{% if request.endpoint == 'items.readme_page' %}is-current{% endif %}"
+                   href="{{ url_for('items.readme_page') }}">readme</a>
+                {% if can_quick_gallery %}
+                <a class="{% if request.endpoint == 'gallery_quick.page' %}is-current{% endif %}"
+                   href="{{ url_for('gallery_quick.page') }}">快捷导入图册</a>
+                {% endif %}
+                {% if can_full_nav %}
+                <a class="{% if request.endpoint == 'items.backup_page' %}is-current{% endif %}"
+                   href="{{ url_for('items.backup_page') }}">备份</a>
+                <a class="{% if request.endpoint == 'recycle.list_recycle' %}is-current{% endif %}"
+                   href="{{ url_for('recycle.list_recycle') }}">回收站</a>
+                <a class="{% if request.endpoint == 'recycle.list_luxury_recycle' %}is-current{% endif %}"
+                   href="{{ url_for('recycle.list_luxury_recycle') }}">豪华回收站</a>
+                {% if logged_in_user in ('我', 'me', '林', 'lin') %}
+                <a class="{% if request.endpoint == 'logs.view_logs' %}is-current{% endif %}"
+                   href="{{ url_for('logs.view_logs') }}">操作日志</a>
+                {% endif %}
+                {% endif %}
+            </nav>
+        </aside>
+
+        <div class="pwcn-main">
+            <header class="pwcn-header">
+                <div class="pwcn-header-inner">
+                    <label class="pwcn-icon-btn pwcn-nav-toggle" for="pwcn-nav-toggle" aria-label="打开导航">
+                        <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M5 7h14M5 12h14M5 17h14" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
+                    </label>
+                    <form class="pwcn-search" id="pwcn-search" method="get"
+                          action="{{ url_for('items.list_onway' if request.endpoint == 'items.list_onway' else 'items.list_items') }}"
+                          role="search">
+                        {% if request.endpoint in ('items.list_items', 'items.list_onway') %}
+                        {% for key, values in request.args.lists() %}
+                        {% if key not in ('q', 'page') %}
+                        {% for value in values %}
+                        <input type="hidden" name="{{ key }}" value="{{ value }}">
+                        {% endfor %}
+                        {% endif %}
+                        {% endfor %}
+                        {% endif %}
+                        <input id="pwcn-search-input" type="search" name="q"
+                               value="{{ search_query|default(request.args.get('q', '')) }}"
+                               placeholder="搜索编号、名字、状态" autocomplete="off">
+                        <button class="pwcn-search-clear" id="pwcn-search-clear" type="button"
+                                {% if not (search_query|default(request.args.get('q', ''))) %}hidden{% endif %}>清空</button>
+                        <button class="pwcn-search-submit" type="submit">搜索</button>
+                    </form>
+                    {% if logged_in_user %}
+                    <div class="pwcn-account">
+                        <button type="button" class="pwcn-icon-btn" id="pwcn-account-btn"
+                                aria-expanded="false" aria-controls="pwcn-account-menu" aria-label="账号">
+                            <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="8" r="3.2" fill="none" stroke="currentColor" stroke-width="1.75"/><path d="M5.5 19c1.2-3.2 3.5-4.8 6.5-4.8S17.3 15.8 18.5 19" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round"/></svg>
+                        </button>
+                        <div class="pwcn-account-menu d-none" id="pwcn-account-menu" role="menu">
+                            <button type="button" class="pwcn-account-item" id="nav-username-btn" role="menuitem">{{ logged_in_user }}</button>
+                            <form method="post" action="{{ url_for('auth.logout') }}" id="nav-logout-form">
+                                <button type="button" class="pwcn-account-item" id="nav-logout-btn" data-confirm="0" role="menuitem">{{ tb('common.logout') }}</button>
+                            </form>
+                        </div>
+                    </div>
+                    {% endif %}
+                </div>
+            </header>
+
+            <main class="pwcn-paper" id="pwcn-main">
+                {% block content %}{% endblock %}
+            </main>
+            <footer class="pwcn-footer">{{ app_brand }} · {{ instance_key }}</footer>
+        </div>
+    </div>
+    <div class="pwcn-nav-mask" id="pwcn-nav-mask" hidden></div>
+    <svg class="otr-nav-lens" width="0" height="0" aria-hidden="true" focusable="false">
+        <filter id="otr-nav-lens" x="0" y="0" width="100%" height="100%"
+                filterUnits="userSpaceOnUse" primitiveUnits="userSpaceOnUse"
+                color-interpolation-filters="sRGB">
+            <feImage id="otr-nav-map" x="0" y="0" width="100%" height="100%"
+                     preserveAspectRatio="none" result="map"/>
+            <feDisplacementMap in="SourceGraphic" in2="map" scale="22"
+                               xChannelSelector="R" yChannelSelector="G"/>
+        </filter>
+    </svg>
+
+    <div id="toast-container" class="toast-capsule-container" aria-live="polite">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+            <div class="toast-capsule toast-capsule-{{ category if category == 'success' else 'danger' }}" role="status">
+                {{ message }}
+            </div>
+            {% endfor %}
+        {% endwith %}
+    </div>
+
+    {% if logged_in_user %}
+    <div class="narrow-logout-form" id="narrow-load-wrap">
+        <button type="button"
+                class="narrow-logout-pill d-none"
+                id="narrow-load-pill">{{ tb('common.load') }}</button>
+    </div>
+
+    <div id="profile-edit-overlay" class="profile-edit-overlay d-none" aria-hidden="true">
+        <div class="profile-edit-box" role="dialog" aria-labelledby="profile-edit-title">
+            <div class="profile-edit-title" id="profile-edit-title">修改账号</div>
+            <form id="profile-edit-form" autocomplete="off" data-lpignore="true" data-1p-ignore="true">
+                <label class="form-label small mb-1" for="profile-new-user">用户名</label>
+                <input type="text"
+                       class="form-control form-control-sm mb-2 profile-edit-input"
+                       id="profile-new-user"
+                       name="acc_u"
+                       autocomplete="off"
+                       autocapitalize="off"
+                       autocorrect="off"
+                       spellcheck="false"
+                       data-lpignore="true"
+                       data-1p-ignore="true"
+                       value="{{ logged_in_user }}"
+                       required>
+                <label class="form-label small mb-1" for="profile-new-pswd">新密码</label>
+                <input type="text"
+                       class="form-control form-control-sm mb-2 profile-edit-input"
+                       id="profile-new-pswd"
+                       name="acc_p"
+                       autocomplete="off"
+                       autocapitalize="off"
+                       autocorrect="off"
+                       spellcheck="false"
+                       data-lpignore="true"
+                       data-1p-ignore="true">
+                <div class="profile-edit-actions">
+                    <button type="button" class="btn btn-sm btn-outline-secondary" id="profile-edit-cancel">{{ tb('common.cancel') }}</button>
+                    <button type="submit" class="btn btn-sm btn-primary" id="profile-edit-submit">{{ tb('auth.profile_save') }}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <div id="profile-confirm-overlay" class="undo-confirm-overlay d-none" aria-hidden="true">
+        <div class="undo-confirm-box">
+            <div class="undo-confirm-title">{{ t('auth.profile_confirm_title') }}</div>
+            <div class="undo-confirm-text" id="profile-confirm-summary"></div>
+            <div class="undo-confirm-actions">
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="profile-confirm-no">{{ tb('dialog.cancel') }}</button>
+                <button type="button" class="btn btn-sm btn-primary" id="profile-confirm-yes">{{ tb('dialog.ok') }}</button>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if can_write %}
+    <form method="post" action="{{ url_for('items.undo_last_operation') }}" class="undo-fab-form" id="undo-form">
+        <button type="button" class="undo-fab btn btn-sm btn-secondary" id="undo-fab"
+                data-confirm="0">{{ tb('undo') }}</button>
+    </form>
+
+    <div id="undo-confirm-overlay" class="undo-confirm-overlay d-none">
+        <div class="undo-confirm-box">
+            <div class="undo-confirm-title">{{ t('dialog.smart_title') }}</div>
+            <div class="undo-confirm-text">{{ t('undo.confirm') }}</div>
+            <div class="undo-confirm-last-operation d-none" id="undo-confirm-last-operation"></div>
+            <div class="undo-confirm-actions">
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="undo-confirm-no">{{ tb('dialog.no') }}</button>
+                <button type="button" class="btn btn-sm btn-danger" id="undo-confirm-yes">{{ tb('dialog.yes') }}</button>
+            </div>
+        </div>
+    </div>
+    {% endif %}
+
+    <script src="{{ url_for('static', filename='vendor/bootstrap/bootstrap.bundle.min.js') }}"></script>
+    <script src="{{ url_for('static', filename='otr-motion.js', v='11') }}"></script>
+    <script src="{{ url_for('static', filename='otr-item-cache.js', v='3') }}"></script>
+    <script>
+    (function () {
+        var input = document.getElementById('pwcn-search-input');
+        var clearBtn = document.getElementById('pwcn-search-clear');
+        var form = document.getElementById('pwcn-search');
+        if (!input || !clearBtn || !form) return;
+        function syncClear() {
+            clearBtn.hidden = !input.value.trim();
+        }
+        input.addEventListener('input', syncClear);
+        clearBtn.addEventListener('click', function () {
+            var hadQuery = !!(new URLSearchParams(window.location.search).get('q') || '').trim();
+            input.value = '';
+            syncClear();
+            if (hadQuery) {
+                var params = new URLSearchParams(new FormData(form));
+                params.delete('q');
+                params.delete('page');
+                var qs = params.toString();
+                window.location.assign(form.action + (qs ? '?' + qs : ''));
+            } else {
+                input.focus();
+            }
+        });
+        syncClear();
+    })();
+    </script>
+    <script>
+    (function () {
+        function squircle(x) {
+            const u = Math.min(1, Math.max(0, x));
+            return Math.pow(1 - Math.pow(1 - u, 4), 0.25);
+        }
+
+        function squircleSlope(x) {
+            const u = Math.min(0.998, Math.max(0.002, x));
+            const inner = 1 - Math.pow(1 - u, 4);
+            return Math.pow(inner, -0.75) * Math.pow(1 - u, 3);
+        }
+
+        function cornerRadius(px, py, w, h, radii) {
+            if (px < w / 2 && py < h / 2) return radii.tl;
+            if (px >= w / 2 && py < h / 2) return radii.tr;
+            if (px >= w / 2 && py >= h / 2) return radii.br;
+            return radii.bl;
+        }
+
+        function sdRoundRect(px, py, w, h, radii) {
+            const r = Math.max(0, Math.min(cornerRadius(px, py, w, h, radii), w / 2, h / 2));
+            const qx = Math.abs(px - w / 2) - (w / 2 - r);
+            const qy = Math.abs(py - h / 2) - (h / 2 - r);
+            return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - r;
+        }
+
+        function edgeNormal(px, py, w, h, radii) {
+            const e = 0.75;
+            const dx = sdRoundRect(px + e, py, w, h, radii) - sdRoundRect(px - e, py, w, h, radii);
+            const dy = sdRoundRect(px, py + e, w, h, radii) - sdRoundRect(px, py - e, w, h, radii);
+            const len = Math.hypot(dx, dy) || 1;
+            return [dx / len, dy / len];
+        }
+
+        window.otrBuildLensMap = function (w, h, radii, bezel, thickness) {
+            const ior = 1.5;
+            const samples = [];
+            let maxMag = 0.001;
+            for (let i = 0; i <= 127; i++) {
+                const t = i / 127;
+                const slope = squircleSlope(t) * (thickness / Math.max(1, bezel));
+                const theta1 = Math.atan(slope);
+                const theta2 = Math.asin(Math.min(1, Math.sin(theta1) / ior));
+                const remain = squircle(t) * thickness;
+                const mag = remain * Math.tan(Math.max(0, theta1 - theta2));
+                samples.push(mag);
+                if (mag > maxMag) maxMag = mag;
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            const img = ctx.createImageData(w, h);
+            for (let y = 0; y < h; y++) {
+                for (let x = 0; x < w; x++) {
+                    const px = x + 0.5;
+                    const py = y + 0.5;
+                    const depth = -sdRoundRect(px, py, w, h, radii);
+                    let sx = 0;
+                    let sy = 0;
+                    if (depth > 0 && depth < bezel) {
+                        const t = depth / bezel;
+                        const idx = Math.min(127, Math.round(t * 127));
+                        const mag = samples[idx] / maxMag;
+                        const n = edgeNormal(px, py, w, h, radii);
+                        sx = -n[0] * mag;
+                        sy = -n[1] * mag;
+                    }
+                    const i = (y * w + x) * 4;
+                    img.data[i] = Math.round(128 + sx * 127);
+                    img.data[i + 1] = Math.round(128 + sy * 127);
+                    img.data[i + 2] = 128;
+                    img.data[i + 3] = 255;
+                }
+            }
+            ctx.putImageData(img, 0, 0);
+            return {
+                href: canvas.toDataURL(),
+                scale: Math.max(14, Math.min(36, maxMag * 1.15))
+            };
+        };
+    })();
+
+    (function () {
+        const toggle = document.getElementById('pwcn-nav-toggle');
+        const mask = document.getElementById('pwcn-nav-mask');
+        const sidebar = document.getElementById('pwcn-nav');
+        const portrait = window.matchMedia('(orientation: portrait)');
+
+        function setOpen(open) {
+            const on = !!open && portrait.matches;
+            document.body.classList.toggle('pwcn-nav-open', on);
+            if (toggle) toggle.checked = on;
+            if (mask) {
+                mask.hidden = false;
+                mask.classList.toggle('is-open', on);
+                if (!on) {
+                    window.setTimeout(function () {
+                        if (!document.body.classList.contains('pwcn-nav-open')) mask.hidden = true;
+                    }, 180);
+                }
+            }
+            document.body.style.overflow = on ? 'hidden' : '';
+            if (on) window.requestAnimationFrame(syncNavLens);
+        }
+
+        toggle?.addEventListener('change', function () {
+            setOpen(toggle.checked);
+        });
+        mask?.addEventListener('click', function () { setOpen(false); });
+        sidebar?.querySelectorAll('a').forEach(function (link) {
+            link.addEventListener('click', function () { setOpen(false); });
+        });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && document.body.classList.contains('pwcn-nav-open')) {
+                setOpen(false);
+                document.querySelector('.pwcn-nav-toggle')?.focus();
+            }
+        });
+        function syncHeaderInset() {
+            const header = document.querySelector('.pwcn-header');
+            if (!header) return;
+            document.documentElement.style.setProperty('--pwcn-header-inset', header.getBoundingClientRect().height + 'px');
+        }
+        function syncNavLens() {
+            const map = document.getElementById('otr-nav-map');
+            const filter = document.getElementById('otr-nav-lens');
+            if (!map || !filter || !sidebar || !document.documentElement.classList.contains('lg-refract')) return;
+            if (!portrait.matches) return;
+            if (typeof window.otrBuildLensMap !== 'function') return;
+            const w = Math.max(1, Math.round(sidebar.offsetWidth));
+            const h = Math.max(1, Math.round(sidebar.offsetHeight));
+            if (w < 8 || h < 8) return;
+            const lens = window.otrBuildLensMap(w, h, { tl: 0, tr: 0, br: 0, bl: 0 }, 36, 30);
+            filter.setAttribute('width', String(w));
+            filter.setAttribute('height', String(h));
+            map.setAttribute('width', String(w));
+            map.setAttribute('height', String(h));
+            map.setAttribute('href', lens.href);
+            const displace = filter.querySelector('feDisplacementMap');
+            if (displace) displace.setAttribute('scale', String(lens.scale));
+        }
+        function sync() {
+            syncHeaderInset();
+            if (!portrait.matches) setOpen(false);
+            else syncNavLens();
+        }
+        sync();
+        window.addEventListener('resize', function () {
+            syncHeaderInset();
+            syncNavLens();
+        });
+        if (portrait.addEventListener) portrait.addEventListener('change', sync);
+        else portrait.addListener(sync);
+    })();
+
+
+    (function () {
+        const btn = document.getElementById('pwcn-account-btn');
+        const menu = document.getElementById('pwcn-account-menu');
+        if (!btn || !menu) return;
+
+        function closeMenu() {
+            menu.classList.add('d-none');
+            btn.setAttribute('aria-expanded', 'false');
+        }
+        function openMenu() {
+            menu.classList.remove('d-none');
+            btn.setAttribute('aria-expanded', 'true');
+        }
+        btn.addEventListener('click', function (e) {
+            e.stopPropagation();
+            if (menu.classList.contains('d-none')) openMenu();
+            else closeMenu();
+        });
+        document.addEventListener('click', function (e) {
+            if (!menu.contains(e.target) && e.target !== btn) closeMenu();
+        });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape') closeMenu();
+            if (e.key === 'ArrowDown' && document.activeElement === btn) {
+                e.preventDefault();
+                openMenu();
+                menu.querySelector('button, a')?.focus();
+            }
+        });
+    })();
+    </script>
+    <script>
+    (function() {
+        document.querySelectorAll('.toast-capsule').forEach(function(el) {
+            setTimeout(function() {
+                el.classList.add('toast-capsule-hide');
+                setTimeout(function() { el.remove(); }, 300);
+            }, 2000);
+        });
+    })();
+
+    (function() {
+        const mq = window.matchMedia('(orientation: portrait)');
+        const body = document.body;
+        const wideBtn = document.getElementById('nav-logout-btn');
+        const form = document.getElementById('nav-logout-form');
+        if (!(body.dataset.loggedInUser || '').trim() || !form) return;
+
+        const idleWideText = window.tb('common.logout');
+        const confirmText = window.t('auth.logout_confirm');
+
+        function logoutButtons() {
+            return [wideBtn].filter(Boolean);
+        }
+
+        function isConfirming() {
+            return logoutButtons().some(function(btn) { return btn.dataset.confirm === '1'; });
+        }
+
+        function setIdle() {
+            logoutButtons().forEach(function(btn) {
+                btn.dataset.confirm = '0';
+                btn.classList.remove('logout-action-confirm');
+                btn.textContent = idleWideText;
+                if (btn === wideBtn) {
+                    btn.classList.add('pwcn-account-item');
+                }
+            });
+        }
+
+        function setConfirm(activeBtn) {
+            logoutButtons().forEach(function(btn) {
+                btn.dataset.confirm = '1';
+                btn.classList.add('logout-action-confirm');
+                btn.textContent = confirmText;
+                if (btn === wideBtn) {
+                    btn.classList.remove('pwcn-account-item');
+                }
+            });
+        }
+
+        function updateLogoutVisibility() {
+            const isNarrow = mq.matches;
+            // 竖屏展开导航栏时也显示「退出」；左下胶囊一并保留
+            if (wideBtn) {
+                wideBtn.classList.remove('d-none');
+            }
+            if (!isNarrow) {
+                setIdle();
+            }
+        }
+
+        logoutButtons().forEach(function(btn) {
+            btn.addEventListener('click', function(e) {
+                e.preventDefault();
+                if (btn.dataset.confirm === '1') {
+                    form.submit();
+                    return;
+                }
+                setConfirm(btn);
+            });
+        });
+
+        document.addEventListener('click', function(e) {
+            if (!isConfirming()) return;
+            const target = e.target;
+            if (!target) return;
+            if (logoutButtons().some(function(btn) { return btn.contains(target); })) return;
+            if (form.contains(target)) return;
+            setIdle();
+        }, true);
+
+        updateLogoutVisibility();
+        if (mq.addEventListener) {
+            mq.addEventListener('change', updateLogoutVisibility);
+        } else {
+            mq.addListener(updateLogoutVisibility);
+        }
+    })();
+
+    (function() {
+        const mq = window.matchMedia('(orientation: portrait)');
+        const btn = document.getElementById('narrow-load-pill');
+        if (!btn || !(document.body.dataset.loggedInUser || '').trim()) return;
+
+        let loading = false;
+        const idleText = window.tb('common.load') || '加载';
+
+        function syncVisibility() {
+            btn.classList.toggle('d-none', !mq.matches);
+        }
+
+        function setLabel(text) {
+            btn.textContent = text;
+        }
+
+        async function preloadRecentItems() {
+            if (loading) return;
+            loading = true;
+            btn.disabled = true;
+            setLabel(window.t('common.loading') || '稍等…');
+            let offset = 0;
+            let loaded = 0;
+            try {
+                while (true) {
+                    const params = new URLSearchParams();
+                    params.set('offset', String(offset));
+                    params.set('limit', '40');
+                    const view = new URLSearchParams(window.location.search).get('view');
+                    if (view) params.set('view', view);
+                    if (window.ONWAY_PAGE) params.set('onway', '1');
+                    const res = await fetch((window.APP_ROOT || '') + '/list-preload?' + params.toString(), {
+                        credentials: 'same-origin',
+                        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    });
+                    const data = await res.json().catch(function () { return { ok: false }; });
+                    if (!res.ok || !data.ok) throw new Error((data && data.error) || '加载失败');
+                    window.otrCacheSavePreload?.(data.items || []);
+                    loaded += (data.items || []).length;
+                    offset = data.next_offset || offset;
+                    if (data.done || loaded >= 800) break;
+                }
+                if (typeof window.otrEnsureListFilled === 'function') {
+                    await window.otrEnsureListFilled();
+                }
+                setLabel('已加载 ' + loaded);
+            } catch (err) {
+                setLabel(idleText);
+                alert(err.message || '加载失败');
+            } finally {
+                loading = false;
+                btn.disabled = false;
+            }
+        }
+
+        btn.addEventListener('click', function () {
+            preloadRecentItems();
+        });
+        syncVisibility();
+        if (mq.addEventListener) {
+            mq.addEventListener('change', syncVisibility);
+        } else {
+            mq.addListener(syncVisibility);
+        }
+    })();
+
+    (function() {
+        const openBtn = document.getElementById('nav-username-btn');
+        const overlay = document.getElementById('profile-edit-overlay');
+        const confirmOverlay = document.getElementById('profile-confirm-overlay');
+        const form = document.getElementById('profile-edit-form');
+        const userInput = document.getElementById('profile-new-user');
+        const pswdInput = document.getElementById('profile-new-pswd');
+        const cancelBtn = document.getElementById('profile-edit-cancel');
+        const confirmNo = document.getElementById('profile-confirm-no');
+        const confirmYes = document.getElementById('profile-confirm-yes');
+        const confirmSummary = document.getElementById('profile-confirm-summary');
+        const narrowPill = document.getElementById('narrow-load-pill');
+        if (!openBtn || !overlay || !form || !userInput || !pswdInput) return;
+
+        const root = (window.APP_ROOT || '').replace(/\/$/, '');
+        let pendingUser = '';
+        let pendingPswd = '';
+        let submitting = false;
+
+        function currentUser() {
+            return (document.body.dataset.loggedInUser || '').trim();
+        }
+
+        function showToast(message, ok) {
+            const box = document.getElementById('toast-container');
+            if (!box) {
+                alert(message);
+                return;
+            }
+            const el = document.createElement('div');
+            el.className = 'toast-capsule toast-capsule-' + (ok ? 'success' : 'danger');
+            el.setAttribute('role', 'status');
+            el.textContent = message;
+            box.appendChild(el);
+            setTimeout(function() {
+                el.classList.add('toast-capsule-hide');
+                setTimeout(function() { el.remove(); }, 300);
+            }, 2000);
+        }
+
+        function openEdit() {
+            userInput.value = currentUser();
+            pswdInput.value = '';
+            overlay.classList.remove('d-none');
+            overlay.setAttribute('aria-hidden', 'false');
+            setTimeout(function() { userInput.focus(); userInput.select(); }, 0);
+        }
+
+        function closeEdit() {
+            overlay.classList.add('d-none');
+            overlay.setAttribute('aria-hidden', 'true');
+        }
+
+        function openConfirm() {
+            const parts = [];
+            if (pendingUser !== currentUser()) {
+                parts.push('用户名改为「' + pendingUser + '」');
+            }
+            if (pendingPswd) {
+                parts.push('并更新密码');
+            }
+            if (confirmSummary) {
+                confirmSummary.textContent = parts.length ? parts.join('，') : window.t('auth.save_account');
+            }
+            confirmOverlay.classList.remove('d-none');
+            confirmOverlay.setAttribute('aria-hidden', 'false');
+        }
+
+        function closeConfirm() {
+            confirmOverlay.classList.add('d-none');
+            confirmOverlay.setAttribute('aria-hidden', 'true');
+            pendingUser = '';
+            pendingPswd = '';
+        }
+
+        function applyUserDisplay(name) {
+            document.body.dataset.loggedInUser = name;
+            openBtn.textContent = name;
+            if (narrowPill) {
+                narrowPill.textContent = window.tb('common.load');
+            }
+        }
+
+        async function submitChange() {
+            if (submitting) return;
+            submitting = true;
+            if (confirmYes) confirmYes.disabled = true;
+            try {
+                const body = new FormData();
+                body.set('new_user', pendingUser);
+                body.set('new_pswd', pendingPswd);
+                const res = await fetch(root + '/account/profile', {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                    body: body,
+                });
+                const data = await res.json().catch(function() {
+                    return { ok: false, error: '响应无效' };
+                });
+                if (!res.ok || !data.ok) {
+                    showToast(data.error || '修改失败', false);
+                    return;
+                }
+                applyUserDisplay(data.user || pendingUser);
+                closeConfirm();
+                closeEdit();
+                showToast(data.message || '已修改', true);
+            } catch (err) {
+                showToast('网络错误', false);
+            } finally {
+                submitting = false;
+                if (confirmYes) confirmYes.disabled = false;
+            }
+        }
+
+        openBtn.addEventListener('click', function(e) {
+            e.preventDefault();
+            e.stopPropagation();
+            openEdit();
+        });
+
+        cancelBtn?.addEventListener('click', function() {
+            closeEdit();
+        });
+
+        overlay.addEventListener('click', function(e) {
+            if (e.target === overlay) closeEdit();
+        });
+
+        form.addEventListener('submit', function(e) {
+            e.preventDefault();
+            const nextUser = (userInput.value || '').trim();
+            const nextPswd = (pswdInput.value || '').trim();
+            if (!nextUser) {
+                showToast('用户名不能为空', false);
+                userInput.focus();
+                return;
+            }
+            if (nextUser === currentUser() && !nextPswd) {
+                showToast('比较都一样了', false);
+                return;
+            }
+            pendingUser = nextUser;
+            pendingPswd = nextPswd;
+            openConfirm();
+        });
+
+        confirmNo?.addEventListener('click', function() {
+            closeConfirm();
+        });
+
+        confirmYes?.addEventListener('click', function() {
+            submitChange();
+        });
+
+        confirmOverlay?.addEventListener('click', function(e) {
+            if (e.target === confirmOverlay && !submitting) closeConfirm();
+        });
+    })();
+
+    (function() {
+        const form = document.getElementById('undo-form');
+        const btn = document.getElementById('undo-fab');
+        const overlay = document.getElementById('undo-confirm-overlay');
+        const btnNo = document.getElementById('undo-confirm-no');
+        const btnYes = document.getElementById('undo-confirm-yes');
+        const lastOpText = document.getElementById('undo-confirm-last-operation');
+        if (!form || !btn) return;
+
+        const overlayTitle = overlay?.querySelector('.undo-confirm-title');
+        const overlayText = overlay?.querySelector('.undo-confirm-text');
+        const overlayActions = overlay?.querySelector('.undo-confirm-actions');
+        let lastOperation = '';
+        let lastOperationTime = '';
+
+        btn.dataset.canUndo = '0';
+
+        function setIdle() {
+            btn.dataset.confirm = '0';
+            btn.classList.remove('btn-danger', 'undo-fab-can', 'undo-fab-cannot', 'undo-fab-warn', 'undo-fab-fade-out');
+            if (btn.dataset.canUndo === '1') {
+                btn.classList.add('undo-fab-can');
+            } else {
+                btn.classList.add('undo-fab-cannot');
+            }
+            btn.textContent = window.tb('undo');
+            if (overlay) overlay.classList.add('d-none');
+        }
+
+        function setConfirm() {
+            btn.dataset.confirm = '1';
+            btn.classList.remove('undo-fab-can');
+            btn.classList.remove('undo-fab-cannot');
+            btn.classList.add('btn-danger');
+            btn.textContent = window.tb('undo.confirm');
+        }
+
+        function showOverlay() {
+            if (!overlay) return;
+            overlay.classList.remove('d-none');
+        }
+
+        function showConfirmPrompt() {
+            if (!overlay) return;
+            if (overlayTitle) overlayTitle.textContent = window.t('dialog.smart_title');
+            if (overlayText) overlayText.textContent = window.t('undo.confirm');
+            if (lastOpText) {
+                let timePart = '';
+                if (lastOperationTime) {
+                    const dt = new Date(lastOperationTime);
+                    if (!Number.isNaN(dt.getTime())) {
+                        const y = dt.getFullYear();
+                        const m = String(dt.getMonth() + 1).padStart(2, '0');
+                        const d = String(dt.getDate()).padStart(2, '0');
+                        const hh = String(dt.getHours()).padStart(2, '0');
+                        const mm = String(dt.getMinutes()).padStart(2, '0');
+                        const ss = String(dt.getSeconds()).padStart(2, '0');
+                        timePart = `（${y}-${m}-${d} ${hh}:${mm}:${ss}）`;
+                    } else {
+                        timePart = `（${lastOperationTime}）`;
+                    }
+                }
+                const text = lastOperation
+                    ? (window.t('undo.last_op_prefix') + lastOperation + timePart)
+                    : window.t('undo.last_op_none');
+                lastOpText.textContent = text;
+                lastOpText.classList.remove('d-none');
+            }
+            if (overlayActions) overlayActions.classList.remove('d-none');
+            overlay.classList.remove('undo-confirm-overlay-cancel');
+            showOverlay();
+        }
+
+        function showCancelPrompt() {
+            if (!overlay) return;
+            setIdle();
+            if (overlayTitle) overlayTitle.textContent = window.t('dialog.smart_title');
+            if (overlayText) overlayText.textContent = window.t('undo.cancelled');
+            if (lastOpText) {
+                lastOpText.classList.add('d-none');
+                lastOpText.textContent = '';
+            }
+            if (overlayActions) overlayActions.classList.add('d-none');
+            overlay.classList.add('undo-confirm-overlay-cancel');
+            showOverlay();
+            setTimeout(function() {
+                overlay.classList.add('d-none');
+                overlay.classList.remove('undo-confirm-overlay-cancel');
+            }, 2000);
+        }
+
+        if (btnNo && btnYes) {
+            btnNo.addEventListener('click', function() {
+                showCancelPrompt();
+            });
+            btnYes.addEventListener('click', function() {
+                setIdle();
+                form.submit();
+            });
+        }
+
+        btn.addEventListener('click', function() {
+            // 不可撤回时：显示橙色“不要”，然后淡出再恢复
+            if (btn.dataset.canUndo !== '1') {
+                btn.classList.remove('undo-fab-can', 'undo-fab-cannot', 'btn-danger', 'undo-fab-fade-out');
+                btn.classList.add('undo-fab-warn');
+                btn.textContent = window.tb('dialog.no');
+                setTimeout(function() {
+                    btn.classList.add('undo-fab-fade-out');
+                    setTimeout(function() {
+                        setIdle();
+                    }, 250);
+                }, 500);
+                return;
+            }
+
+            if (btn.dataset.confirm === '1') return;
+            // 可撤回时：弹出正中间通知
+            setConfirm();
+            showConfirmPrompt();
+        });
+
+        document.addEventListener('click', function(e) {
+            // 确认态下：点击按钮以外任意区域 -> 回到灰色“撤回”
+            if (btn.dataset.confirm !== '1') return;
+            const target = e.target;
+            if (!target) return;
+            if (btn.contains(target) || form.contains(target)) return;
+            if (overlay && overlay.contains && overlay.contains(target)) return;
+            showCancelPrompt();
+        }, true);
+
+        // 允许点击遮罩背景取消
+        if (overlay) {
+            overlay.addEventListener('click', function(e) {
+                if (e.target === overlay) {
+                    showCancelPrompt();
+                }
+            });
+        }
+
+        // 初始态确保为灰色
+        setIdle();
+
+        function refreshUndoStatus() {
+            return fetch('{{ url_for("items.undo_status") }}', { credentials: 'same-origin' })
+                .then((r) => r.json())
+                .then((data) => {
+                    btn.dataset.canUndo = data && data.can ? '1' : '0';
+                    lastOperation = (data && data.last_operation) ? String(data.last_operation) : '';
+                    lastOperationTime = (data && data.last_operation_time) ? String(data.last_operation_time) : '';
+                    setIdle();
+                })
+                .catch(() => {
+                    btn.dataset.canUndo = '0';
+                    lastOperation = '';
+                    lastOperationTime = '';
+                    setIdle();
+                });
+        }
+
+        window.refreshUndoFab = refreshUndoStatus;
+        refreshUndoStatus();
+    })();
+    </script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

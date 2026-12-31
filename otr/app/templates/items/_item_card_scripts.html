@@ -1,0 +1,1512 @@
+<script>
+function isEditing(systemId) {
+    const el = document.getElementById('summary-edit-' + systemId);
+    return !!(el && !el.classList.contains('d-none'));
+}
+
+function isFullOpen(systemId) {
+    const full = document.getElementById('full-' + systemId);
+    const fullEdit = document.getElementById('full-edit-' + systemId);
+    return !!(full && !full.classList.contains('d-none')) || !!(fullEdit && !fullEdit.classList.contains('d-none'));
+}
+
+function ensureCardPart(systemId, part) {
+    const idMap = {
+        edit: 'summary-edit-' + systemId,
+        full: 'full-' + systemId,
+        'full-edit': 'full-edit-' + systemId,
+    };
+    const el = document.getElementById(idMap[part]);
+    if (!el) return Promise.resolve(null);
+    if (el.dataset.loaded === '1') return Promise.resolve(el);
+    if (el._lazyPromise) return el._lazyPromise;
+    const cachedPart = window.otrCacheGetPart?.(systemId, part);
+    if (cachedPart != null) {
+        el.innerHTML = cachedPart;
+        el.dataset.loaded = '1';
+        return Promise.resolve(el);
+    }
+
+    el._lazyPromise = fetch((window.APP_ROOT || '') + '/items/' + systemId + '/card-part/' + part, {
+        headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        credentials: 'same-origin',
+    })
+        .then(function (res) {
+            return res.json().then(function (data) {
+                if (!res.ok || !data.ok) throw new Error((data && data.error) || window.t('common.load_failed'));
+                el.innerHTML = data.html || '';
+                el.dataset.loaded = '1';
+                window.otrCacheSavePart?.(systemId, part, el.innerHTML);
+                return el;
+            });
+        })
+        .finally(function () {
+            delete el._lazyPromise;
+        });
+    return el._lazyPromise;
+}
+
+async function startEdit(systemId) {
+    const card = document.getElementById('item-' + systemId);
+    const view = document.getElementById('summary-view-' + systemId);
+    const edit = document.getElementById('summary-edit-' + systemId);
+    const editBtn = document.querySelector('#item-' + systemId + ' button[onclick*="startEdit"]');
+    const snap = window.otrCaptureList?.();
+    window.otrSetBusy?.(card, true);
+    editBtn?.classList.add('is-pending');
+    try {
+        if (edit && edit.dataset.loaded !== '1') {
+            view?.classList.add('d-none');
+            window.otrShowPanelLoading?.(edit);
+            window.otrPlayListFlip?.(snap);
+        }
+        await ensureCardPart(systemId, 'edit');
+        if (!edit) return;
+        view?.classList.add('d-none');
+        if (window.otrReveal) window.otrReveal(edit);
+        else edit.classList.remove('d-none');
+        if (isFullOpen(systemId)) {
+            const fullEdit = document.getElementById('full-edit-' + systemId);
+            if (fullEdit && fullEdit.dataset.loaded !== '1') {
+                window.otrShowPanelLoading?.(fullEdit);
+            }
+            await ensureCardPart(systemId, 'full-edit');
+            document.getElementById('full-' + systemId)?.classList.add('d-none');
+            if (window.otrReveal) window.otrReveal(fullEdit);
+            else fullEdit?.classList.remove('d-none');
+            const flag = document.getElementById('full-edit-flag-' + systemId);
+            if (flag) flag.value = '1';
+        }
+        syncCardOpenState(systemId);
+        window.otrPlayListFlip?.(snap);
+    } catch (err) {
+        view?.classList.remove('d-none');
+        edit?.classList.add('d-none');
+        window.otrPlayListFlip?.(snap);
+        alert(err.message || window.t('card.load_edit_failed'));
+    } finally {
+        window.otrSetBusy?.(card, false);
+        editBtn?.classList.remove('is-pending');
+    }
+}
+
+async function cancelEdit(systemId) {
+    const snap = window.otrCaptureList?.();
+    document.getElementById('summary-edit-' + systemId)?.classList.add('d-none');
+    document.getElementById('summary-view-' + systemId)?.classList.remove('d-none');
+    const fullEdit = document.getElementById('full-edit-' + systemId);
+    const fullOpenInEdit = !!(fullEdit && !fullEdit.classList.contains('d-none'));
+    if (fullOpenInEdit) {
+        fullEdit.classList.add('d-none');
+        try {
+            await ensureCardPart(systemId, 'full');
+            document.getElementById('full-' + systemId)?.classList.remove('d-none');
+        } catch (err) {
+            alert(err.message || window.t('card.load_detail_failed'));
+        }
+    }
+    syncCardOpenState(systemId);
+    window.otrPlayListFlip?.(snap);
+}
+
+function syncCardOpenState(systemId) {
+    const card = document.getElementById('item-' + systemId);
+    if (!card) return;
+    const open = isFullOpen(systemId) || isGalleryOpen(systemId) || isEditing(systemId);
+    card.classList.toggle('item-card-open', open);
+    window.otrMarkActionRows?.(card);
+}
+
+function closeFull(systemId) {
+    if (!isFullOpen(systemId)) return;
+    const snap = window.otrCaptureList?.();
+    document.getElementById('full-' + systemId)?.classList.add('d-none');
+    document.getElementById('full-edit-' + systemId)?.classList.add('d-none');
+    document.querySelectorAll('#item-' + systemId + ' .btn-toggle-full').forEach((b) => {
+        b.textContent = window.tb('card.expand_detail');
+    });
+    syncCardOpenState(systemId);
+    window.otrPlayListFlip?.(snap);
+}
+
+async function toggleFull(systemId) {
+    const editing = isEditing(systemId);
+    const full = document.getElementById('full-' + systemId);
+    const fullEdit = document.getElementById('full-edit-' + systemId);
+    const btns = document.querySelectorAll('#item-' + systemId + ' .btn-toggle-full');
+    if (!full && !fullEdit) return;
+    const opening = (!full || full.classList.contains('d-none'))
+        && (!fullEdit || fullEdit.classList.contains('d-none'));
+
+    if (opening) {
+        const card = document.getElementById('item-' + systemId);
+        const snap = window.otrCaptureList?.();
+        window.otrSetBusy?.(card, true);
+        btns.forEach((b) => b.classList.add('is-pending'));
+        try {
+            if (isGalleryOpen(systemId)) {
+                closeGallery(systemId);
+            }
+            if (editing) {
+                if (fullEdit && fullEdit.dataset.loaded !== '1') {
+                    window.otrShowPanelLoading?.(fullEdit);
+                    window.otrPlayListFlip?.(snap);
+                }
+                await ensureCardPart(systemId, 'full-edit');
+                if (window.otrReveal) window.otrReveal(fullEdit);
+                else fullEdit?.classList.remove('d-none');
+                const flag = document.getElementById('full-edit-flag-' + systemId);
+                if (flag) flag.value = '1';
+            } else {
+                if (full && full.dataset.loaded !== '1') {
+                    window.otrShowPanelLoading?.(full);
+                    window.otrPlayListFlip?.(snap);
+                }
+                await ensureCardPart(systemId, 'full');
+                if (window.otrReveal) window.otrReveal(full);
+                else full?.classList.remove('d-none');
+            }
+            btns.forEach(b => b.textContent = window.tb('card.collapse_detail'));
+            syncCardOpenState(systemId);
+            window.otrPlayListFlip?.(snap);
+        } catch (err) {
+            full?.classList.add('d-none');
+            fullEdit?.classList.add('d-none');
+            window.otrPlayListFlip?.(snap);
+            alert(err.message || window.t('card.load_detail_failed'));
+        } finally {
+            window.otrSetBusy?.(card, false);
+            btns.forEach((b) => b.classList.remove('is-pending'));
+        }
+    } else {
+        closeFull(systemId);
+    }
+}
+
+function isGalleryOpen(systemId) {
+    const panel = document.getElementById('gallery-' + systemId);
+    return panel && !panel.classList.contains('d-none');
+}
+
+function galleryButtonLabel(count, open, editing) {
+    if (open && editing) return window.tb('gallery.finish_edit_to_close');
+    if (open) return window.tb('gallery.open');
+    return window.tb('gallery', { count: count });
+}
+
+function syncGalleryButtonText(systemId) {
+    const card = document.getElementById('item-' + systemId);
+    const count = parseInt(card?.dataset.galleryCount || '0', 10) || 0;
+    const open = isGalleryOpen(systemId);
+    const editing = isGalleryEditing(systemId);
+    document.querySelectorAll('#item-' + systemId + ' .btn-toggle-gallery').forEach((btn) => {
+        btn.textContent = galleryButtonLabel(count, open, editing);
+    });
+}
+
+function isGalleryEditing(systemId) {
+    const panel = document.getElementById('gallery-' + systemId);
+    const root = panel?.querySelector('.item-gallery');
+    return !!root?.classList.contains('gallery-editing');
+}
+
+function syncGalleryMainButton(systemId) {
+    const open = isGalleryOpen(systemId);
+    const editing = isGalleryEditing(systemId);
+    document.querySelectorAll('#item-' + systemId + ' .btn-toggle-gallery').forEach((btn) => {
+        btn.classList.toggle('btn-gallery-closed', !open);
+        btn.classList.toggle('btn-gallery-open', open && !editing);
+        btn.classList.toggle('btn-gallery-editing', open && editing);
+        btn.dataset.galleryCollapseDisabled = editing ? '1' : '0';
+    });
+}
+
+function setGalleryCount(systemId, count) {
+    const card = document.getElementById('item-' + systemId);
+    if (card) card.dataset.galleryCount = String(count);
+    syncGalleryButtonText(systemId);
+    syncGalleryMainButton(systemId);
+}
+
+function closeGallery(systemId) {
+    if (!isGalleryOpen(systemId)) return;
+    const snap = window.otrCaptureList?.();
+    const panel = document.getElementById('gallery-' + systemId);
+    panel.classList.add('d-none');
+    setGalleryEditing(systemId, false);
+    const card = document.getElementById('item-' + systemId);
+    const count = parseInt(card?.dataset.galleryCount || '0', 10) || 0;
+    setGalleryCount(systemId, count);
+    syncCardOpenState(systemId);
+    window.otrPlayListFlip?.(snap);
+}
+
+function toggleGallery(systemId) {
+    const panel = document.getElementById('gallery-' + systemId);
+    const card = document.getElementById('item-' + systemId);
+    const count = parseInt(card?.dataset.galleryCount || '0', 10) || 0;
+    const opening = panel.classList.contains('d-none');
+
+    if (opening) {
+        const snap = window.otrCaptureList?.();
+        if (isFullOpen(systemId)) {
+            closeFull(systemId);
+        }
+        if (window.otrReveal) window.otrReveal(panel);
+        else panel.classList.remove('d-none');
+        setGalleryCount(systemId, count);
+        loadGalleryImages(systemId);
+        window.otrPlayListFlip?.(snap);
+    } else {
+        if (isGalleryEditing(systemId)) return;
+        closeGallery(systemId);
+    }
+    syncCardOpenState(systemId);
+}
+
+function setGalleryEditing(systemId, editing) {
+    const panel = document.getElementById('gallery-' + systemId);
+    if (!panel) return;
+    const root = panel.querySelector('.item-gallery');
+    if (!root) return;
+    root.classList.toggle('gallery-editing', editing);
+    const toggleBtn = root.querySelector('.gallery-edit-toggle');
+    const collapseBtn = root.querySelector('.gallery-collapse-inline');
+    const editActions = root.querySelector('.gallery-edit-actions');
+    if (toggleBtn) toggleBtn.classList.toggle('d-none', editing);
+    if (collapseBtn) collapseBtn.classList.toggle('d-none', editing);
+    if (editActions) editActions.classList.toggle('d-none', !editing);
+    syncGalleryMainButton(systemId);
+    syncGalleryButtonText(systemId);
+}
+
+function renderGalleryThumbs(systemId, images) {
+    const grid = document.getElementById('gallery-thumbs-' + systemId);
+    if (!grid) return;
+    grid.innerHTML = '';
+    if (!images.length) {
+        grid.innerHTML = '<div class="gallery-empty-hint text-muted py-2">无图片------></div>';
+        return;
+    }
+    images.forEach((img) => {
+        const cell = document.createElement('div');
+        cell.className = 'gallery-thumb-cell';
+        cell.innerHTML =
+            '<button type="button" class="gallery-thumb-btn" data-url="' + img.url + '">' +
+            '<img src="' + img.url + '" alt="图册缩略图" loading="lazy">' +
+            '</button>' +
+            '<button type="button" class="gallery-thumb-delete" data-image-id="' + img.id + '" title="' + window.tb('gallery.delete_title') + '">×</button>';
+        grid.appendChild(cell);
+    });
+}
+
+function loadGalleryImages(systemId) {
+    const grid = document.getElementById('gallery-thumbs-' + systemId);
+    if (!grid) return;
+    grid.innerHTML = '';
+    const cachedGallery = window.otrCacheGetPart?.(systemId, 'gallery');
+    if (cachedGallery) {
+        try {
+            const images = JSON.parse(cachedGallery);
+            renderGalleryThumbs(systemId, images);
+            setGalleryCount(systemId, images.length);
+            return;
+        } catch (err) {}
+    }
+    fetch((window.APP_ROOT || '') + '/items/' + systemId + '/gallery')
+        .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
+        .then(({ ok, data }) => {
+            if (!ok) throw new Error(data.error || window.t('common.load_failed'));
+            const images = data.images || [];
+            window.otrCacheSavePart?.(systemId, 'gallery', JSON.stringify(images));
+            renderGalleryThumbs(systemId, images);
+            setGalleryCount(systemId, images.length);
+        })
+        .catch((err) => {
+            grid.innerHTML = '<div class="text-danger small py-2">' + (err.message || window.t('common.load_failed')) + '</div>';
+        });
+}
+
+function openGalleryLightbox(url) {
+    const img = document.getElementById('galleryLightboxImg');
+    const fullscreenLink = document.getElementById('gallery-lightbox-fullscreen');
+    if (!img) return;
+    img.src = url;
+    if (fullscreenLink) fullscreenLink.href = url;
+    bootstrap.Modal.getOrCreateInstance(document.getElementById('galleryLightboxModal')).show();
+}
+
+async function uploadGalleryFiles(systemId, fileList) {
+    if (!fileList || !fileList.length) return;
+    const formData = new FormData();
+    Array.from(fileList).forEach((file) => formData.append('images', file));
+    const res = await fetch((window.APP_ROOT || '') + '/items/' + systemId + '/gallery', { method: 'POST', body: formData });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || window.t('gallery.upload_failed'));
+    window.otrCacheDropParts?.(systemId);
+    await loadGalleryImages(systemId);
+    if (data.warnings && data.warnings.length) {
+        alert(data.warnings.join('\n'));
+    }
+}
+
+async function deleteGalleryImage(systemId, imageId) {
+    const res = await fetch((window.APP_ROOT || '') + '/items/' + systemId + '/gallery/' + imageId, { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || window.t('common.delete_failed'));
+    window.otrCacheDropParts?.(systemId);
+    await loadGalleryImages(systemId);
+}
+
+let pendingGalleryDelete = null;
+const galleryDeleteOverlay = document.getElementById('gallery-delete-overlay');
+const galleryDeleteNo = document.getElementById('gallery-delete-no');
+const galleryDeleteYes = document.getElementById('gallery-delete-yes');
+
+function openGalleryDeleteConfirm(systemId, imageId) {
+    pendingGalleryDelete = { systemId, imageId };
+    galleryDeleteOverlay?.classList.remove('d-none');
+}
+
+function closeGalleryDeleteConfirm() {
+    pendingGalleryDelete = null;
+    galleryDeleteOverlay?.classList.add('d-none');
+}
+
+galleryDeleteNo?.addEventListener('click', closeGalleryDeleteConfirm);
+galleryDeleteOverlay?.addEventListener('click', function(e) {
+    if (e.target === galleryDeleteOverlay) closeGalleryDeleteConfirm();
+});
+galleryDeleteYes?.addEventListener('click', function() {
+    if (!pendingGalleryDelete) return;
+    const { systemId, imageId } = pendingGalleryDelete;
+    closeGalleryDeleteConfirm();
+    deleteGalleryImage(systemId, imageId).catch((err) => alert(err.message));
+});
+
+document.addEventListener('click', function(e) {
+    const editToggle = e.target.closest('.gallery-edit-toggle');
+    if (editToggle) {
+        const root = editToggle.closest('.item-gallery');
+        if (root) setGalleryEditing(root.dataset.systemId, true);
+        return;
+    }
+    const editDone = e.target.closest('.gallery-edit-done');
+    if (editDone) {
+        const root = editDone.closest('.item-gallery');
+        if (root) setGalleryEditing(root.dataset.systemId, false);
+        return;
+    }
+    const collapseInline = e.target.closest('.gallery-collapse-inline');
+    if (collapseInline) {
+        const root = collapseInline.closest('.item-gallery');
+        if (root) closeGallery(root.dataset.systemId);
+        return;
+    }
+    const thumbBtn = e.target.closest('.gallery-thumb-btn');
+    if (thumbBtn && !thumbBtn.closest('.gallery-editing')) {
+        openGalleryLightbox(thumbBtn.dataset.url);
+        return;
+    }
+    const delBtn = e.target.closest('.gallery-thumb-delete');
+    if (delBtn) {
+        const root = delBtn.closest('.item-gallery');
+        if (!root) return;
+        openGalleryDeleteConfirm(root.dataset.systemId, delBtn.dataset.imageId);
+    }
+});
+
+document.addEventListener('change', function(e) {
+    const input = e.target;
+    if (!input.matches('.gallery-file-input, .gallery-camera-input')) return;
+    const root = input.closest('.item-gallery');
+    if (!root || !input.files || !input.files.length) return;
+    uploadGalleryFiles(root.dataset.systemId, input.files).catch((err) => alert(err.message));
+    input.value = '';
+});
+
+function syncActionFormState(form) {
+    const card = form.closest('.item-card');
+    if (!card) return;
+    const systemId = card.dataset.systemId;
+    const fullInp = form.querySelector('input[name="_full"]');
+    const editInp = form.querySelector('input[name="_edit"]');
+    if (fullInp) fullInp.value = isFullOpen(systemId) ? '1' : '0';
+    if (editInp) editInp.value = isEditing(systemId) ? '1' : '0';
+}
+
+function syncFilterParams(form) {
+    const params = new URLSearchParams(window.location.search);
+    ['jin', 'me', 'repair', 'suspended', 'complete'].forEach((key) => {
+        const name = 'f_' + key;
+        form.querySelectorAll(`input[name="${name}"]`).forEach((el) => el.remove());
+        if (params.get(name) === '1') {
+            const inp = document.createElement('input');
+            inp.type = 'hidden';
+            inp.name = name;
+            inp.value = '1';
+            form.appendChild(inp);
+        }
+    });
+    form.querySelectorAll('input[name="q"]').forEach((el) => el.remove());
+    const q = params.get('q');
+    if (q) {
+        const inp = document.createElement('input');
+        inp.type = 'hidden';
+        inp.name = 'q';
+        inp.value = q;
+        form.appendChild(inp);
+    }
+    form.querySelectorAll('input[name="sort"]').forEach((el) => el.remove());
+    const sort = params.get('sort');
+    if (sort && sort !== 'default') {
+        const inp = document.createElement('input');
+        inp.type = 'hidden';
+        inp.name = 'sort';
+        inp.value = sort;
+        form.appendChild(inp);
+    }
+    form.querySelectorAll('input[name="view"]').forEach((el) => el.remove());
+    const view = params.get('view');
+    if (view && view !== 'normal') {
+        const inp = document.createElement('input');
+        inp.type = 'hidden';
+        inp.name = 'view';
+        inp.value = view;
+        form.appendChild(inp);
+    }
+}
+
+document.getElementById('clear-search-btn')?.addEventListener('click', function() {
+    const form = document.getElementById('list-filter-form');
+    const qInput = form?.querySelector('input[name="q"]');
+    if (qInput) qInput.value = '';
+    form?.submit();
+});
+
+function listItemCardForForm(form) {
+    const inList = form.closest('.item-list');
+    if (!inList) return null;
+    const card = form.closest('.item-card');
+    if (card && inList.contains(card)) return card;
+    const action = form.getAttribute('action') || '';
+    const m = action.match(/\/items\/([^/]+)\/action\//);
+    if (!m) return null;
+    const el = document.getElementById('item-' + m[1]);
+    if (el && inList.contains(el)) return el;
+    return null;
+}
+
+function observeWrapForForm(form) {
+    const list = document.getElementById('observe-list');
+    if (!list) return null;
+    const card = form.closest('.item-card');
+    if (card && list.contains(card)) return card.closest('.observe-row-wrap');
+    const action = form.getAttribute('action') || '';
+    const m = action.match(/\/items\/([^/]+)\//);
+    if (!m) return null;
+    return list.querySelector('.observe-row-wrap[data-system-id="' + m[1] + '"]');
+}
+
+function shouldAjaxObserveItemForm(form) {
+    if (!document.getElementById('observe-list')) return false;
+    if (form.id === 'observe-edit-form') return false;
+    const action = form.getAttribute('action') || '';
+    if (!/\/items\/[^/]+\/(action|edit|save-full|delete)/.test(action)) return false;
+    return !!observeWrapForForm(form);
+}
+
+function shouldAjaxListAction(form) {
+    if (form.closest('#command-panel')) return false;
+    if (form.classList && form.classList.contains('action-form') && listItemCardForForm(form)) {
+        return true;
+    }
+    return shouldAjaxObserveItemForm(form);
+}
+
+function syncModalActionFormState(form) {
+    const card = listItemCardForForm(form);
+    const observeWrap = observeWrapForForm(form);
+    const systemId = card?.dataset.systemId || observeWrap?.dataset.systemId;
+    if (!systemId) return;
+    let fullInp = form.querySelector('input[name="_full"]');
+    if (!fullInp) {
+        fullInp = document.createElement('input');
+        fullInp.type = 'hidden';
+        fullInp.name = '_full';
+        form.appendChild(fullInp);
+    }
+    let editInp = form.querySelector('input[name="_edit"]');
+    if (!editInp) {
+        editInp = document.createElement('input');
+        editInp.type = 'hidden';
+        editInp.name = '_edit';
+        form.appendChild(editInp);
+    }
+    fullInp.value = isFullOpen(systemId) ? '1' : '0';
+    editInp.value = isEditing(systemId) ? '1' : '0';
+}
+
+function hideItemActionModals() {
+    ['setPriceModal', 'otherHandlingModal', 'needRepairModal'].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (!el) return;
+        const inst = bootstrap.Modal.getInstance(el);
+        inst?.hide();
+    });
+}
+
+function restoreCardUiState(systemId, state) {
+    if (state.editing) {
+        startEdit(systemId);
+    } else if (state.fullOpen) {
+        toggleFull(systemId);
+    }
+    if (state.galleryOpen) {
+        toggleGallery(systemId);
+    }
+    syncGalleryButtonText(systemId);
+    syncGalleryMainButton(systemId);
+    syncCardOpenState(systemId);
+}
+
+function parseServerCard(html) {
+    const wrap = document.createElement('div');
+    wrap.innerHTML = String(html || '').trim();
+    return wrap.querySelector('.item-card');
+}
+
+function cardStatusKey(card) {
+    if (!card) return '';
+    const status = (card.querySelector('.item-overall-status')?.textContent || '').trim();
+    return [card.dataset.baseStatus || '', card.dataset.listCategory || '', status].join('|');
+}
+
+function copyServerCardChrome(from, to) {
+    const keep = [
+        'is-optimistic', 'is-busy', 'is-updated', 'is-pressed', 'is-flipping',
+        'item-card-open', 'd-none', 'is-filtered-out', 'item-onway-left',
+    ].filter(function (name) { return to.classList.contains(name); });
+    to.className = from.className;
+    keep.forEach(function (name) { to.classList.add(name); });
+    Array.from(from.attributes).forEach(function (attr) {
+        if (attr.name === 'class' || attr.name === 'id' || attr.name === 'style') return;
+        to.setAttribute(attr.name, attr.value);
+    });
+}
+
+async function applyServerCardHtml(card, html, systemId, uiState) {
+    const next = parseServerCard(html);
+    const live = (card && card.isConnected) ? card : document.getElementById('item-' + systemId);
+    const optimisticMatch = !!(live && next && live.classList.contains('is-optimistic')
+        && cardStatusKey(live) === cardStatusKey(next));
+    if (!optimisticMatch) {
+        if (live) live.outerHTML = html;
+        restoreCardUiState(systemId, uiState);
+        return document.getElementById('item-' + systemId);
+    }
+    copyServerCardChrome(next, live);
+    const curSummary = live.querySelector('.summary-fields');
+    const nextSummary = next.querySelector('.summary-fields');
+    if (curSummary && nextSummary) curSummary.replaceWith(nextSummary);
+    const curActions = live.querySelector('.item-row-actions');
+    const nextActions = next.querySelector('.item-row-actions');
+    if (curActions && nextActions) curActions.replaceWith(nextActions);
+    const curClear = live.querySelector('.item-clear-line');
+    const nextClear = next.querySelector('.item-clear-line');
+    if (curClear && nextClear) curClear.textContent = nextClear.textContent;
+    live.querySelectorAll('.action-form [type="submit"], .item-row-actions .btn').forEach(function (btn) {
+        btn.disabled = false;
+    });
+    if (uiState && (uiState.fullOpen || uiState.editing)) {
+        const full = document.getElementById('full-' + systemId);
+        const fullEdit = document.getElementById('full-edit-' + systemId);
+        if (uiState.editing && fullEdit) {
+            fullEdit.dataset.loaded = '0';
+            await ensureCardPart(systemId, 'full-edit');
+        } else if (uiState.fullOpen && full) {
+            full.dataset.loaded = '0';
+            await ensureCardPart(systemId, 'full');
+        }
+    }
+    syncGalleryButtonText(systemId);
+    syncGalleryMainButton(systemId);
+    syncCardOpenState(systemId);
+    return live;
+}
+
+const OTR_CAT_CLASSES = [
+    'item-card-cat-jin', 'item-card-cat-me', 'item-card-cat-repair',
+    'item-card-cat-suspended', 'item-card-cat-complete', 'item-card-cat-onway',
+    'item-card-cat-me-blue', 'item-card-cat-me-deal-pending',
+];
+const OTR_ME_BLUE = { '发货待成交': 1, '上架而待售出': 1 };
+const OTR_ME_SORT = {
+    '待由我上架': 0, '待寄出维修': 1, '我拍照未上架': 2, '售出待发货': 3,
+    '待给xy': 4, '待给小莫': 5, '待给其他人': 6, '发货待成交': 7, '上架而待售出': 8,
+};
+const OTR_JIN_SORT = { '路上': 0, '待填写价格': 1, '未选择处理方式': 2 };
+
+function parseCardFlow(card) {
+    if (!card || !card.dataset.flow) return null;
+    try {
+        return JSON.parse(card.dataset.flow);
+    } catch (err) {
+        return null;
+    }
+}
+
+function flowInRepair(state) {
+    return state.repair === 'need_not_sent' || state.repair === 'sent_repairing'
+        || state.listed === 'in_repair' || state.sold === 'in_repair' || state.deal === 'in_repair';
+}
+
+function flowComplete(state) {
+    if (state.handling === 'me_list') return state.deal === 'yes';
+    if (state.handling === 'xiao_mo' || state.handling === 'xy' || state.handling === 'other') {
+        return !!state.processed;
+    }
+    return false;
+}
+
+function flowOnway(state) {
+    return !state.suspended && !!state.onway;
+}
+
+function flowBaseStatus(state) {
+    if (flowOnway(state)) return '路上';
+    if (flowComplete(state)) return '已经全部完成';
+    if (state.repair === 'need_not_sent') return '待寄出维修';
+    if (state.repair === 'sent_repairing' || (flowInRepair(state) && state.repair !== 'repair_done')) {
+        return '维修中';
+    }
+    if (!state.handling) return '未选择处理方式';
+    if (state.handling === 'me_list') {
+        if (state.price == null || state.price === '') return '待填写价格';
+        if (state.listed !== 'yes') return state.photo === 'yes' ? '我拍照未上架' : '待由我上架';
+        if (state.sold !== 'yes') return '上架而待售出';
+        if (!state.shipped) return '售出待发货';
+        if (state.deal !== 'yes') return '发货待成交';
+        return '已经全部完成';
+    }
+    if (state.handling === 'xy') return '待给xy';
+    if (state.handling === 'xiao_mo') return '待给小莫';
+    if (state.handling === 'other') return state.other ? ('待给' + state.other) : '待给其他人';
+    return '未选择处理方式';
+}
+
+function flowCategory(state) {
+    if (flowOnway(state)) return 'onway';
+    if (flowComplete(state)) return 'complete';
+    if (state.suspended) return 'suspended';
+    if (state.repair === 'need_not_sent') return 'me';
+    if (state.repair === 'sent_repairing') return 'repair';
+    if (!flowComplete(state) && !state.suspended && (flowOnway(state) || !state.handling || (state.handling === 'me_list' && (state.price == null || state.price === '')))) {
+        return 'jin';
+    }
+    return 'me';
+}
+
+function flowOverallStatus(state) {
+    const base = flowBaseStatus(state);
+    if (state.suspended && !flowComplete(state)) return base + '，搁置';
+    return base;
+}
+
+function flowStatusVariant(state) {
+    if (state.suspended && !flowComplete(state)) return 'suspended';
+    const status = flowBaseStatus(state);
+    if (status === '已经全部完成') return 'complete';
+    if (status === '待寄出维修' || status === '维修中') return 'repair';
+    if (status === '未选择处理方式' || status === '路上') return 'pending';
+    return 'active';
+}
+
+function actionNameFromForm(form) {
+    const action = form.getAttribute('action') || '';
+    const matched = action.match(/\/action\/([^/?#]+)/);
+    return matched ? matched[1] : '';
+}
+
+function predictFlowAfterAction(state, form) {
+    if (!state) return null;
+    const next = Object.assign({}, state);
+    const action = actionNameFromForm(form);
+    if (action === 'stock_in' || action === 'me_received') {
+        next.onway = false;
+    } else if (action === 'return_onway') {
+        next.onway = true;
+        next.suspended = false;
+    } else if (action === 'set_handling') {
+        next.handling = (form.querySelector('[name="handling_method"]') || {}).value || next.handling;
+        const other = (form.querySelector('[name="other_person"]') || {}).value || '';
+        next.other = next.handling === 'other' ? other : '';
+    } else if (action === 'set_price') {
+        const price = ((form.querySelector('[name="list_price"]') || {}).value || '').trim();
+        if (price) next.price = Number(price);
+    } else if (action === 'me_photo') {
+        next.photo = 'yes';
+    } else if (action === 'list') {
+        next.listed = 'yes';
+        next.photo = 'yes';
+    } else if (action === 'sell') {
+        next.sold = 'yes';
+    } else if (action === 'ship') {
+        next.shipped = true;
+    } else if (action === 'deal') {
+        next.deal = 'yes';
+    } else if (action === 'hand_off') {
+        next.processed = true;
+    } else if (action === 'need_repair') {
+        next.repair = 'need_not_sent';
+        ['listed', 'sold', 'deal'].forEach(function (key) {
+            if (!next[key] || next[key] === 'no' || next[key] === 'in_repair') next[key] = 'in_repair';
+        });
+    } else if (action === 'send_repair') {
+        next.repair = 'sent_repairing';
+    } else if (action === 'repair_done') {
+        next.repair = 'repair_done';
+        ['listed', 'sold', 'deal'].forEach(function (key) {
+            if (next[key] === 'in_repair') next[key] = 'no';
+        });
+    } else if (action === 'suspend') {
+        next.onway = false;
+        next.suspended = true;
+    } else if (action === 'unsuspend') {
+        next.suspended = false;
+    } else if (action === 'reset_status') {
+        next.onway = false;
+        next.suspended = false;
+        next.handling = '';
+        next.other = '';
+        next.price = null;
+        next.photo = '';
+        next.listed = '';
+        next.sold = '';
+        next.shipped = false;
+        next.deal = '';
+        next.repair = '';
+        next.processed = false;
+    } else {
+        return null;
+    }
+    return next;
+}
+
+function applyOptimisticCardState(card, state) {
+    if (!card || !state) return;
+    const base = flowBaseStatus(state);
+    const category = flowCategory(state);
+    const statusText = flowOverallStatus(state);
+    const variant = flowStatusVariant(state);
+    const processing = String(window.t('common.processing') || '处理中').replace(/[.…]+$/, '');
+
+    card.classList.remove.apply(card.classList, OTR_CAT_CLASSES);
+    card.classList.add('item-card-cat-' + category);
+    if (category === 'me' && OTR_ME_BLUE[base]) card.classList.add('item-card-cat-me-blue');
+    if (category === 'me' && base === '发货待成交') card.classList.add('item-card-cat-me-deal-pending');
+    card.dataset.baseStatus = base;
+    card.dataset.listCategory = category;
+    card.dataset.sortJin = String(category === 'jin' ? (OTR_JIN_SORT[base] ?? 99) : 0);
+    card.dataset.sortLinColor = String(category === 'me' && OTR_ME_BLUE[base] ? 1 : 0);
+    card.dataset.sortLinStatus = String(
+        category === 'me'
+            ? (OTR_ME_SORT[base] ?? (state.handling === 'other' && base.indexOf('待给') === 0 ? OTR_ME_SORT['待给其他人'] : 99))
+            : 0
+    );
+    card.dataset.flow = JSON.stringify(state);
+
+    const statusEl = card.querySelector('.item-overall-status');
+    if (statusEl) {
+        statusEl.className = 'item-overall-status item-overall-status-' + variant;
+        statusEl.textContent = statusText;
+        statusEl.dataset.processingLabel = processing;
+    }
+    const clearLine = card.querySelector('.item-clear-line');
+    if (clearLine) {
+        const parts = clearLine.textContent.trim().split(/\s+/);
+        if (parts.length) {
+            parts[0] = base;
+            clearLine.textContent = parts.join(' ');
+        }
+    }
+    card.querySelectorAll('.action-form [type="submit"], .item-row-actions .btn').forEach(function (btn) {
+        btn.disabled = true;
+    });
+}
+
+function beginOptimisticAction(card, observeWrap, form, submitBtn) {
+    const host = card || observeWrap;
+    if (!host) return null;
+    const snapshot = {
+        cardHtml: card ? card.outerHTML : '',
+        wrapClass: observeWrap ? observeWrap.className : '',
+        buttonText: submitBtn ? submitBtn.textContent : '',
+    };
+    const processing = window.t('common.processing') || '处理中…';
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.classList.add('is-pending');
+        submitBtn.dataset.originalText = submitBtn.textContent;
+        submitBtn.textContent = processing;
+    }
+    host.classList.add('is-optimistic');
+    window.otrSetBusy?.(host, true);
+
+    if (card) {
+        const predicted = predictFlowAfterAction(parseCardFlow(card), form);
+        if (predicted) applyOptimisticCardState(card, predicted);
+        else {
+            const statusEl = card.querySelector('.item-overall-status');
+            if (statusEl) statusEl.dataset.processingLabel = processing.replace(/[.…]+$/, '');
+            card.querySelectorAll('.action-form [type="submit"], .item-row-actions .btn').forEach(function (btn) {
+                btn.disabled = true;
+            });
+        }
+    } else if (observeWrap) {
+        const line = observeWrap.querySelector('.observe-line');
+        if (line) line.dataset.processingLabel = processing.replace(/[.…]+$/, '');
+        observeWrap.querySelectorAll('button').forEach(function (btn) { btn.disabled = true; });
+    }
+    return snapshot;
+}
+
+function rollbackOptimisticAction(systemId, card, observeWrap, snapshot) {
+    if (!snapshot) return;
+    if (card && snapshot.cardHtml) {
+        const current = document.getElementById('item-' + systemId) || card;
+        current.outerHTML = snapshot.cardHtml;
+    }
+    if (observeWrap) {
+        observeWrap.className = snapshot.wrapClass;
+        observeWrap.classList.remove('is-optimistic', 'is-busy');
+        const line = observeWrap.querySelector('.observe-line');
+        if (line) delete line.dataset.processingLabel;
+        observeWrap.querySelectorAll('button').forEach(function (btn) { btn.disabled = false; });
+    }
+}
+
+async function submitListActionForm(form) {
+    syncFilterParams(form);
+    if (form.closest('.item-card')) {
+        syncActionFormState(form);
+    } else {
+        syncModalActionFormState(form);
+    }
+    ensureNextOnForm(form);
+
+    const card = listItemCardForForm(form);
+    const observeWrap = observeWrapForForm(form);
+    if (!card && !observeWrap) return;
+    const systemId = (card || observeWrap).dataset.systemId;
+    const uiState = {
+        editing: isEditing(systemId),
+        fullOpen: isFullOpen(systemId),
+        galleryOpen: isGalleryOpen(systemId),
+    };
+
+    const submitBtn = form.querySelector('[type="submit"]');
+    const snapshot = beginOptimisticAction(card, observeWrap, form, submitBtn);
+
+    try {
+        const res = await fetch(form.action, {
+            method: 'POST',
+            body: new FormData(form),
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        });
+        const data = await res.json().catch(function () { return { ok: false, error: '响应无效' }; });
+        if (!res.ok && data.ok !== false) {
+            data.ok = false;
+            data.error = data.error || ('HTTP ' + res.status);
+        }
+        if (!data.ok) {
+            throw new Error(data.error || window.t('common.operation_failed'));
+        }
+        if (data.deleted) {
+            if (observeWrap) {
+                await (window.otrLeave ? window.otrLeave(observeWrap) : Promise.resolve(observeWrap.remove()));
+            } else if (card) {
+                await (window.otrLeave ? window.otrLeave(card) : Promise.resolve(card.remove()));
+            }
+            window.otrCacheDropItem?.(systemId);
+            window.otrCacheDropLists?.();
+            window.otrCacheRememberVisibleCards?.();
+            hideItemActionModals();
+            if (typeof window.refreshUndoFab === 'function') {
+                window.refreshUndoFab();
+            }
+            return;
+        }
+        if (card && data.html) {
+            const snap = window.otrCaptureList?.();
+            window.otrCacheDropParts?.(systemId);
+            const nextCard = await applyServerCardHtml(card, data.html, systemId, uiState);
+            window.otrCacheRememberCard?.(nextCard);
+            window.otrCacheDropLists?.();
+            window.otrCacheRememberVisibleCards?.();
+            window.otrMarkUpdated?.(nextCard);
+            await window.otrAfterCardChange?.(systemId, snap);
+            if (window.ONWAY_PAGE && data.left_onway) {
+                nextCard?.classList.add('item-onway-left');
+            }
+            if (!window.ONWAY_PAGE && data.returned_onway) {
+                nextCard?.classList.add('item-onway-left');
+            }
+        }
+        if (observeWrap && typeof window.applyObserveItemUpdate === 'function') {
+            const snap = window.otrCaptureList?.();
+            await window.applyObserveItemUpdate(systemId, data, uiState);
+            await window.otrAfterCardChange?.(systemId, snap);
+        } else if (observeWrap && ((window.ONWAY_PAGE && data.left_onway) || (!window.ONWAY_PAGE && data.returned_onway))) {
+            observeWrap.classList.add('item-onway-left');
+        }
+        hideItemActionModals();
+        if (typeof window.refreshUndoFab === 'function') {
+            window.refreshUndoFab();
+        }
+    } catch (err) {
+        rollbackOptimisticAction(systemId, card, observeWrap, snapshot);
+        throw err;
+    } finally {
+        const live = document.getElementById('item-' + systemId) || observeWrap;
+        live?.classList.remove('is-optimistic');
+        window.otrSetBusy?.(live, false);
+        if (submitBtn && submitBtn.isConnected) {
+            submitBtn.disabled = false;
+            submitBtn.classList.remove('is-pending');
+            if (submitBtn.dataset.originalText) submitBtn.textContent = submitBtn.dataset.originalText;
+        }
+    }
+}
+
+document.addEventListener('submit', function(e) {
+    const form = e.target;
+    if (form.method && form.method.toLowerCase() === 'post' && form.tagName === 'FORM') {
+        syncFilterParams(form);
+        if (form.closest('.item-card')) {
+            ensureNextOnForm(form);
+        }
+    }
+    if (form.classList && form.classList.contains('action-form')) {
+        syncActionFormState(form);
+    }
+    if (shouldAjaxListAction(form)) {
+        e.preventDefault();
+        submitListActionForm(form).catch(function (err) {
+            alert(err.message || window.t('common.operation_failed'));
+        });
+    }
+}, true);
+
+const setPriceModal = document.getElementById('setPriceModal');
+const setPriceForm = document.getElementById('setPriceForm');
+const otherHandlingModal = document.getElementById('otherHandlingModal');
+const otherHandlingForm = document.getElementById('otherHandlingForm');
+const needRepairModal = document.getElementById('needRepairModal');
+const needRepairForm = document.getElementById('needRepairForm');
+
+function ensureNextOnForm(form) {
+    if (!window.ITEM_ACTION_NEXT || !form) return;
+    let inp = form.querySelector('input[name="next"]');
+    if (!inp) {
+        inp = document.createElement('input');
+        inp.type = 'hidden';
+        inp.name = 'next';
+        form.appendChild(inp);
+    }
+    inp.value = window.ITEM_ACTION_NEXT;
+}
+
+function prepareModalForm(form, systemId, action) {
+    form.action = (window.APP_ROOT || '') + '/items/' + systemId + '/action/' + action;
+    form.classList.add('action-form');
+    ensureNextOnForm(form);
+    syncActionFormState(form);
+}
+
+function openSetPrice(systemId) {
+    prepareModalForm(setPriceForm, systemId, 'set_price');
+    new bootstrap.Modal(setPriceModal).show();
+}
+
+function openOtherHandling(systemId) {
+    prepareModalForm(otherHandlingForm, systemId, 'set_handling');
+    new bootstrap.Modal(otherHandlingModal).show();
+}
+
+function openNeedRepair(systemId) {
+    prepareModalForm(needRepairForm, systemId, 'need_repair');
+    new bootstrap.Modal(needRepairModal).show();
+}
+
+function toggleCommandPanel() {
+    const panel = document.getElementById('command-panel');
+    panel.classList.toggle('d-none');
+    if (!panel.classList.contains('d-none')) {
+        panel.querySelector('[name="command_text"]')?.focus();
+    }
+}
+
+function setNewItemExpanded(open) {
+    const el = document.getElementById('item-new');
+    const toggle = document.getElementById('new-item-toggle');
+    const label = toggle?.querySelector('.new-item-toggle-label');
+    if (!el) return;
+    el.classList.toggle('is-collapsed', !open);
+    if (toggle) toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (label) label.textContent = open ? window.tb('new.toggle_close') : window.tb('new.toggle_open');
+}
+
+function showNewItem() {
+    const wrapper = document.getElementById('item-new-wrapper');
+    const el = document.getElementById('item-new');
+    if (!wrapper || !el) return;
+    wrapper.classList.remove('d-none');
+    el.classList.remove('d-none');
+    setNewItemExpanded(true);
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    document.getElementById('new-user-code')?.focus();
+}
+
+function hideNewItem() {
+    const form = document.querySelector('.new-item-form');
+    if (form) form.reset();
+    closeBatchNew();
+    setNewItemExpanded(false);
+}
+
+(function setupNewItemToggle() {
+    const toggle = document.getElementById('new-item-toggle');
+    const el = document.getElementById('item-new');
+    if (!toggle || !el) return;
+    toggle.addEventListener('click', function () {
+        const open = el.classList.contains('is-collapsed');
+        setNewItemExpanded(open);
+        if (open) {
+            document.getElementById('new-user-code')?.focus({ preventScroll: true });
+        }
+    });
+})();
+
+function parseBatchOwner(raw) {
+    const text = String(raw || '').trim();
+    if (!text) return { key: 'jin', label: '靳' };
+    const map = {
+        '靳': 'jin', j: 'jin', J: 'jin', jin: 'jin',
+        '我': 'me', '林': 'me', L: 'me', l: 'me', me: 'me', lin: 'me',
+        '已售出': 'sold', sold: 'sold',
+    };
+    const key = map[text] || map[text.toLowerCase()];
+    if (!key) return null;
+    const labels = batchOwnerOptions();
+    return { key: key, label: labels[key] || key };
+}
+
+function batchOwnerOptions() {
+    const panel = document.getElementById('batch-new-panel');
+    if (!panel) return { me: '我', jin: '靳', sold: '已售出' };
+    try {
+        return JSON.parse(panel.dataset.ownerOptions || '{}') || {};
+    } catch (e) {
+        return { me: '我', jin: '靳', sold: '已售出' };
+    }
+}
+
+function batchRowDisplay(row) {
+    const labels = batchOwnerOptions();
+    const ownerLabel = row.owner_label || labels[row.owner] || row.owner;
+    return `${row.user_code} ${row.name} ${row.description} ${ownerLabel}`;
+}
+
+function parseBatchLine(line, lineNo) {
+    const raw = String(line || '').trim();
+    if (!raw) return null;
+
+    const parts = raw.split('//');
+    let userCode;
+    let name;
+    let description;
+    let ownerRaw = '';
+
+    if (parts.length === 1) {
+        userCode = '-';
+        name = parts[0].trim();
+        description = '-';
+    } else if (parts.length === 2) {
+        userCode = parts[0].trim() || '-';
+        name = parts[1].trim();
+        description = '-';
+    } else if (parts.length === 3) {
+        userCode = parts[0].trim() || '-';
+        name = parts[1].trim();
+        description = parts[2].trim() || '-';
+    } else {
+        userCode = parts[0].trim() || '-';
+        name = parts[1].trim();
+        description = parts[2].trim() || '-';
+        ownerRaw = parts.slice(3).join('//').trim();
+    }
+
+    if (!name) {
+        return { error: `第 ${lineNo} 行缺少商品名字` };
+    }
+
+    const owner = parseBatchOwner(ownerRaw);
+    if (!owner) {
+        return { error: window.t('batch.row_bad_owner_js', { lineNo: lineNo, ownerRaw: ownerRaw }) };
+    }
+
+    return {
+        user_code: userCode,
+        name: name,
+        description: description,
+        owner: owner.key,
+        owner_label: owner.label,
+    };
+}
+
+function parseBatchInput(text) {
+    const lines = String(text || '').split(/\r?\n/);
+    const rows = [];
+    const errors = [];
+    lines.forEach(function(line, idx) {
+        const parsed = parseBatchLine(line, idx + 1);
+        if (!parsed) return;
+        if (parsed.error) {
+            errors.push(parsed.error);
+            return;
+        }
+        rows.push(parsed);
+    });
+    return { rows: rows, errors: errors };
+}
+
+function syncBatchInputHeight() {
+    const el = document.getElementById('batch-new-input');
+    if (!el) return;
+    const lineCount = String(el.value || '').split(/\r?\n/).length;
+    el.rows = Math.min(15, Math.max(1, lineCount));
+}
+
+function syncBatchJsonFromRows() {
+    const jsonInput = document.getElementById('batch-new-json');
+    const confirmBtn = document.getElementById('batch-new-confirm-btn');
+    if (!jsonInput || !confirmBtn) return;
+    const rows = window._batchPreviewRows || [];
+    if (!rows.length) {
+        jsonInput.value = '';
+        confirmBtn.disabled = true;
+        return;
+    }
+    jsonInput.value = JSON.stringify(rows.map(function(r) {
+        return {
+            user_code: r.user_code,
+            name: r.name,
+            description: r.description,
+            owner: r.owner,
+        };
+    }));
+    confirmBtn.disabled = false;
+}
+
+function buildOwnerSelectHtml(selected) {
+    const options = batchOwnerOptions();
+    return Object.keys(options).map(function(key) {
+        const sel = key === selected ? ' selected' : '';
+        return `<option value="${key}"${sel}>${options[key]}</option>`;
+    }).join('');
+}
+
+function renderBatchPreviewList() {
+    const list = document.getElementById('batch-new-preview-list');
+    if (!list) return;
+    const rows = window._batchPreviewRows || [];
+    list.innerHTML = rows.map(function(row, idx) {
+        return `
+            <div class="batch-new-row" data-index="${idx}">
+                <div class="batch-new-row-view">
+                    <span class="batch-new-row-text">${escapeHtml(batchRowDisplay(row))}</span>
+                    <button type="button" class="btn btn-sm btn-outline-secondary batch-new-row-action"
+                            data-batch-edit="${idx}">${window.tb('common.edit')}</button>
+                </div>
+                <div class="batch-new-row-edit d-none">
+                    <input type="text" class="form-control form-control-sm batch-edit-user-code"
+                           value="${escapeAttr(row.user_code)}" placeholder="用户编号">
+                    <input type="text" class="form-control form-control-sm batch-edit-name"
+                           value="${escapeAttr(row.name)}" placeholder="商品名字">
+                    <input type="text" class="form-control form-control-sm batch-edit-description"
+                           value="${escapeAttr(row.description)}" placeholder="细节描述">
+                    <select class="form-select form-select-sm batch-edit-owner">
+                        ${buildOwnerSelectHtml(row.owner)}
+                    </select>
+                    <button type="button" class="btn btn-sm btn-primary batch-new-row-action"
+                            data-batch-done="${idx}">${window.tb('common.done')}</button>
+                </div>
+            </div>
+        `;
+    }).join('');
+}
+
+function escapeHtml(text) {
+    return String(text)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+}
+
+function escapeAttr(text) {
+    return escapeHtml(text).replace(/'/g, '&#39;');
+}
+
+function startBatchRowEdit(idx) {
+    const list = document.getElementById('batch-new-preview-list');
+    if (!list) return;
+    list.querySelectorAll('.batch-new-row').forEach(function(rowEl) {
+        const i = Number(rowEl.dataset.index);
+        const view = rowEl.querySelector('.batch-new-row-view');
+        const edit = rowEl.querySelector('.batch-new-row-edit');
+        if (i === idx) {
+            view?.classList.add('d-none');
+            edit?.classList.remove('d-none');
+        }
+    });
+}
+
+function finishBatchRowEdit(idx) {
+    const rowEl = document.querySelector(`.batch-new-row[data-index="${idx}"]`);
+    const rows = window._batchPreviewRows || [];
+    if (!rowEl || !rows[idx]) return;
+
+    const userCode = (rowEl.querySelector('.batch-edit-user-code')?.value || '').trim() || '-';
+    const name = (rowEl.querySelector('.batch-edit-name')?.value || '').trim();
+    const description = (rowEl.querySelector('.batch-edit-description')?.value || '').trim() || '-';
+    const owner = rowEl.querySelector('.batch-edit-owner')?.value || 'jin';
+    const err = document.getElementById('batch-new-preview-error');
+
+    if (!name) {
+        if (err) {
+            err.textContent = `第 ${idx + 1} 行商品名字不能为空`;
+            err.classList.remove('d-none');
+        }
+        return;
+    }
+
+    const labels = batchOwnerOptions();
+    if (!labels[owner]) {
+        if (err) {
+            err.textContent = `第 ${idx + 1} 行所属无效`;
+            err.classList.remove('d-none');
+        }
+        return;
+    }
+
+    if (err) {
+        err.textContent = '';
+        err.classList.add('d-none');
+    }
+
+    rows[idx] = {
+        user_code: userCode,
+        name: name,
+        description: description,
+        owner: owner,
+        owner_label: labels[owner],
+    };
+    window._batchPreviewRows = rows;
+    renderBatchPreviewList();
+    syncBatchJsonFromRows();
+}
+
+function openBatchNew() {
+    const panel = document.getElementById('batch-new-panel');
+    if (!panel) return;
+    panel.classList.remove('d-none');
+    syncBatchInputHeight();
+    document.getElementById('batch-new-input')?.focus();
+}
+
+function closeBatchNew() {
+    const preview = document.getElementById('batch-new-preview');
+    const input = document.getElementById('batch-new-input');
+    const err = document.getElementById('batch-new-preview-error');
+    const jsonInput = document.getElementById('batch-new-json');
+    const confirmBtn = document.getElementById('batch-new-confirm-btn');
+    const list = document.getElementById('batch-new-preview-list');
+    window._batchPreviewRows = [];
+    // 批量区默认常开：只清空内容，不收起面板
+    if (preview) preview.classList.add('d-none');
+    if (input) {
+        input.value = '';
+        input.rows = 1;
+    }
+    if (err) {
+        err.textContent = '';
+        err.classList.add('d-none');
+    }
+    if (jsonInput) jsonInput.value = '';
+    if (confirmBtn) confirmBtn.disabled = true;
+    if (list) list.innerHTML = '';
+}
+
+function submitBatchPreview() {
+    const input = document.getElementById('batch-new-input');
+    const preview = document.getElementById('batch-new-preview');
+    const err = document.getElementById('batch-new-preview-error');
+    const confirmBtn = document.getElementById('batch-new-confirm-btn');
+    if (!input || !preview || !err || !confirmBtn) return;
+
+    const result = parseBatchInput(input.value);
+    preview.classList.remove('d-none');
+
+    if (result.errors.length) {
+        err.textContent = result.errors.join('；');
+        err.classList.remove('d-none');
+        window._batchPreviewRows = result.rows;
+        renderBatchPreviewList();
+        syncBatchJsonFromRows();
+        confirmBtn.disabled = true;
+        return;
+    }
+
+    if (!result.rows.length) {
+        err.textContent = window.t('batch.need_one_line');
+        err.classList.remove('d-none');
+        window._batchPreviewRows = [];
+        renderBatchPreviewList();
+        syncBatchJsonFromRows();
+        return;
+    }
+
+    err.textContent = '';
+    err.classList.add('d-none');
+    window._batchPreviewRows = result.rows;
+    renderBatchPreviewList();
+    syncBatchJsonFromRows();
+    preview.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+document.getElementById('batch-new-preview-list')?.addEventListener('click', function(e) {
+    const editBtn = e.target.closest('[data-batch-edit]');
+    if (editBtn) {
+        startBatchRowEdit(Number(editBtn.dataset.batchEdit));
+        return;
+    }
+    const doneBtn = e.target.closest('[data-batch-done]');
+    if (doneBtn) {
+        finishBatchRowEdit(Number(doneBtn.dataset.batchDone));
+    }
+});
+
+document.getElementById('batch-new-confirm-form')?.addEventListener('submit', function(e) {
+    const form = e.target;
+    const confirmBtn = document.getElementById('batch-new-confirm-btn');
+
+    // 慢网连点：第二次及之后直接拦住
+    if (form.dataset.submitting === '1') {
+        e.preventDefault();
+        return;
+    }
+
+    // 若有行仍在编辑，先收尾再提交同一请求（不要 preventDefault 后再 form.submit()，那容易造成重复提交）
+    const list = document.getElementById('batch-new-preview-list');
+    const editing = list?.querySelector('.batch-new-row-edit:not(.d-none)');
+    if (editing) {
+        const rowEl = editing.closest('.batch-new-row');
+        const idx = Number(rowEl?.dataset.index);
+        if (!Number.isNaN(idx)) finishBatchRowEdit(idx);
+        const stillEditing = list?.querySelector('.batch-new-row-edit:not(.d-none)');
+        if (stillEditing) {
+            e.preventDefault();
+            return;
+        }
+    }
+
+    syncBatchJsonFromRows();
+    const jsonInput = document.getElementById('batch-new-json');
+    if (!jsonInput?.value) {
+        e.preventDefault();
+        return;
+    }
+
+    form.dataset.submitting = '1';
+    if (confirmBtn) {
+        confirmBtn.disabled = true;
+        confirmBtn.textContent = window.t('common.submitting');
+    }
+});
+
+(function initFromUrl() {
+    const params = new URLSearchParams(window.location.search);
+    const expand = params.get('expand');
+    if (params.get('new') === '1') {
+        showNewItem();
+    }
+    if (params.get('cmd') === '1') {
+        const panel = document.getElementById('command-panel');
+        panel?.classList.remove('d-none');
+    }
+    if (!expand) return;
+    const edit = params.get('edit') === '1';
+    const full = params.get('full') === '1';
+    (async function () {
+        if (!document.getElementById('item-' + expand) && typeof window.otrEnsureListFilled === 'function') {
+            await window.otrEnsureListFilled();
+        }
+        if (edit) await startEdit(expand);
+        if (full) await toggleFull(expand);
+        document.getElementById('item-' + expand)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        // 定位完成后去掉焦点参数，避免之后点翻页又被带回这件商品。
+        ['expand', 'edit', 'full', 'new'].forEach((key) => params.delete(key));
+        const qs = params.toString();
+        const next = window.location.pathname + (qs ? '?' + qs : '') + window.location.hash;
+        window.history.replaceState(null, '', next);
+    })();
+})();
+
+/* 路上页「删除」：原地二次确认 */
+(function setupOnwayInlineDelete() {
+    let armedBtn = null;
+
+    function resetArmed() {
+        if (!armedBtn) return;
+        armedBtn.dataset.confirm = '0';
+        armedBtn.textContent = window.tb('onway.delete');
+        armedBtn.classList.remove('onway-delete-confirming');
+        armedBtn = null;
+    }
+
+    document.addEventListener('click', function (e) {
+        const btn = e.target.closest('.onway-delete-arm-btn');
+        if (btn) {
+            e.preventDefault();
+            e.stopPropagation();
+            if (btn.dataset.confirm === '1') {
+                const wrap = btn.closest('.onway-inline-delete');
+                const form = wrap?.querySelector('.onway-delete-form');
+                resetArmed();
+                if (form) {
+                    if (typeof shouldAjaxListAction === 'function' && shouldAjaxListAction(form)) {
+                        submitListActionForm(form).catch(function (err) {
+                            alert(err.message || window.t('common.delete_failed'));
+                        });
+                    } else {
+                        form.submit();
+                    }
+                }
+                return;
+            }
+            if (armedBtn && armedBtn !== btn) resetArmed();
+            btn.dataset.confirm = '1';
+            btn.textContent = window.tb('onway.delete_confirm');
+            btn.classList.add('onway-delete-confirming');
+            armedBtn = btn;
+            return;
+        }
+        if (armedBtn && !e.target.closest('.onway-inline-delete')) {
+            resetArmed();
+        }
+    }, true);
+})();
+</script>

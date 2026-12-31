@@ -1,0 +1,53 @@
+<div class="item-card card mb-3 item-card-new border-primary is-collapsed" id="item-new">
+    <div class="new-item-body" id="new-item-body">
+        <form method="post" action="{{ url_for('items.new_item') }}" class="new-item-form">
+            {% if onway_page|default(false) %}
+            <input type="hidden" name="onway" value="1">
+            {% endif %}
+            <div class="card-body py-3 pt-2">
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                    <span class="field-value field-date">{{ today }}</span>
+                    <input type="text" class="form-control form-control-sm field-input field-user-code" name="user_code"
+                           placeholder="用户编号" id="new-user-code">
+                    <input type="text" class="form-control form-control-sm field-input field-name" name="name"
+                           placeholder="商品名字" id="new-name">
+                    <input type="text" class="form-control form-control-sm field-input field-description" name="description"
+                           placeholder="细节描述" id="new-description">
+                    <select class="form-select form-select-sm field-input" name="owner" title="物品所属">
+                        {% for key, label in owner_options.items() %}
+                        <option value="{{ key }}" {% if key == default_owner %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                    <button type="submit" class="btn btn-sm btn-primary">{{ tb('common.save') }}</button>
+                </div>
+            </div>
+        </form>
+
+        <div id="batch-new-panel" class="batch-new-panel"
+             data-owner-options='{{ owner_options|tojson }}'>
+            <div class="card-body pt-0">
+                <div class="batch-new-hint text-muted small mb-1">{{ t('batch.format_hint') }}</div>
+                <textarea id="batch-new-input" class="form-control font-monospace batch-new-input" rows="1"
+                          placeholder="{{ t('batch.placeholder') }}"
+                          oninput="syncBatchInputHeight()"></textarea>
+                <div class="d-flex flex-wrap gap-2 mt-2">
+                    <button type="button" class="btn btn-sm btn-primary" onclick="submitBatchPreview()">{{ tb('batch.submit') }}</button>
+                    <button type="button" class="btn btn-sm btn-outline-secondary" onclick="closeBatchNew()">{{ tb('batch.clear') }}</button>
+                </div>
+
+                <div id="batch-new-preview" class="batch-new-preview d-none mt-3">
+                    <div id="batch-new-preview-list" class="batch-new-preview-list mb-2"></div>
+                    <div id="batch-new-preview-error" class="text-danger small mb-2 d-none"></div>
+                <form method="post" action="{{ url_for('items.new_items_batch') }}" id="batch-new-confirm-form">
+                    {% if onway_page|default(false) %}
+                    <input type="hidden" name="onway" value="1">
+                    {% endif %}
+                    <input type="hidden" name="batch_token" value="{{ batch_submit_token|default('') }}">
+                    <input type="hidden" name="batch_json" id="batch-new-json" value="">
+                    <button type="submit" class="btn btn-sm btn-success" id="batch-new-confirm-btn" disabled>{{ tb('batch.confirm') }}</button>
+                </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

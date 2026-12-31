@@ -1,0 +1,45 @@
+{# Agent 页展示商品卡片（与列表页同结构；编辑/详情按需加载） #}
+{% if show_items %}
+<div class="mb-4">
+    <div class="item-list">
+        {% for item in show_items %}
+        <div class="item-card card mb-2 item-card-cat-{{ item.card_category }} {% if item.is_me_blue_card %}item-card-cat-me-blue{% endif %} {% if item.is_me_deal_pending_card %}item-card-cat-me-deal-pending{% endif %} item-owner-{{ item.owner_marker_category }} {% if item.owner_marker_split_gray %}item-owner-sold{% endif %}"
+             id="item-{{ item.system_id }}"
+             data-system-id="{{ item.system_id }}"
+             data-gallery-count="{{ item.gallery_image_count }}"
+             data-base-status="{{ item.base_overall_status }}">
+            <div class="card-body py-3">
+                <div id="summary-view-{{ item.system_id }}">
+                    <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start">
+                        <div class="flex-grow-1">
+                            <div class="small text-muted mb-1 font-monospace">{{ item.system_id }}</div>
+                            {% include "items/_summary_view.html" %}
+                        </div>
+                        <div class="d-flex flex-wrap gap-1 align-items-center item-row-actions">
+                            {% set editing = false %}{% set full_open = false %}
+                            <div class="d-flex flex-wrap gap-1 align-items-center item-row-primary">
+                                {% include "items/_action_buttons.html" %}
+                                {% include "items/_suspend_button.html" %}
+                            </div>
+                            {% include "items/_reset_status_button.html" %}
+                            <button type="button" class="btn btn-sm btn-outline-secondary item-row-edit" onclick="startEdit('{{ item.system_id }}')">{{ tb('card.edit') }}</button>
+                            <button type="button" class="btn btn-sm btn-outline-secondary btn-toggle-full"
+                                    id="btn-full-{{ item.system_id }}"
+                                    onclick="toggleFull('{{ item.system_id }}')">{{ tb('card.expand_detail') }}</button>
+                        </div>
+                    </div>
+                </div>
+
+                <div id="summary-edit-{{ item.system_id }}" class="d-none" data-lazy-part="edit"></div>
+                <div id="full-{{ item.system_id }}" class="item-full-panel d-none mt-3 pt-3 border-top" data-lazy-part="full"></div>
+                <div id="full-edit-{{ item.system_id }}" class="item-full-panel d-none mt-3 pt-3 border-top" data-lazy-part="full-edit"></div>
+                <div id="gallery-{{ item.system_id }}" class="item-gallery-panel d-none mt-3 pt-3 border-top">
+                    {% include "items/_gallery_panel.html" %}
+                </div>
+            </div>
+        </div>
+        {% endfor %}
+    </div>
+</div>
+{% include "items/_item_action_modals.html" %}
+{% endif %}

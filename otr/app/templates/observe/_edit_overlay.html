@@ -1,0 +1,32 @@
+<div id="observe-edit-overlay" class="observe-edit-overlay d-none">
+    <div class="observe-edit-box">
+        <div class="observe-edit-title">编辑</div>
+        <form id="observe-edit-form">
+            <input type="hidden" name="system_id" id="observe-edit-sid">
+            <div class="mb-2">
+                <input type="text" class="form-control form-control-sm" name="user_code" id="observe-edit-user"
+                       placeholder="用户编号">
+            </div>
+            <div class="mb-2">
+                <input type="text" class="form-control form-control-sm" name="name" id="observe-edit-name"
+                       placeholder="商品名字">
+            </div>
+            <div class="mb-2">
+                <input type="text" class="form-control form-control-sm" name="description" id="observe-edit-desc"
+                       placeholder="细节描述">
+            </div>
+            <div class="mb-2 observe-edit-price-wrap d-none">
+                <input type="number" step="1" min="0" class="form-control form-control-sm" name="list_price"
+                       id="observe-edit-price" placeholder="价格">
+            </div>
+            <div class="mb-2 observe-edit-repair-wrap d-none">
+                <input type="text" class="form-control form-control-sm" name="repair_person" id="observe-edit-repair"
+                       placeholder="维修人">
+            </div>
+            <div class="observe-edit-actions">
+                <button type="button" class="btn btn-sm btn-outline-secondary" id="observe-edit-cancel">{{ tb('common.cancel') }}</button>
+                <button type="submit" class="btn btn-sm btn-primary">{{ tb('common.save') }}</button>
+            </div>
+        </form>
+    </div>
+</div>

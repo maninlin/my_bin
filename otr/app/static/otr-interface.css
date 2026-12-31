@@ -1,0 +1,110 @@
+/* OTR only. Ownership and stock-status colors come from the shared stylesheet. */
+.otr-interface #top-navbar { margin-bottom: 1rem !important; }
+.otr-interface #top-navbar .navbar-brand {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 1rem;
+    font-weight: 600;
+}
+.otr-interface #top-navbar .nav-link.active {
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: .32em;
+}
+.otr-interface .otr-list-header { flex-wrap: wrap; gap: .65rem 1rem; }
+.otr-interface .otr-list-title {
+    margin: 0 .35rem 0 0;
+    color: #212529;
+    font-size: clamp(1.25rem, 2vw, 1.55rem);
+    line-height: 1.2;
+    font-weight: 650;
+}
+.otr-interface .otr-list-switch {
+    color: #0a58ca;
+    text-underline-offset: .18em;
+    padding: .3rem .15rem;
+    font-size: .875rem;
+}
+.otr-interface #btn-scroll-past-me-list { padding: .25rem .5rem; font-size: .875rem; }
+
+.otr-interface #list-filter-form {
+    background: transparent;
+    border: 0;
+    border-block: 1px solid #cbd0d6;
+    border-radius: 0;
+}
+.otr-interface .otr-filter-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas: "search sort" "filters filters";
+    align-items: start;
+    gap: .5rem .8rem;
+    padding: .75rem 0 !important;
+}
+.otr-interface .otr-filter-search { grid-area: search; min-width: 0; }
+.otr-interface .otr-filter-sort { grid-area: sort; margin: 0 !important; }
+.otr-interface .otr-filter-options { grid-area: filters; margin: 0 !important; gap: .25rem .9rem !important; }
+.otr-interface .otr-filter-label { color: #495057; font-size: .875rem; }
+.otr-interface .list-search-input { min-width: 9rem; width: auto; flex: 1 1 11rem; }
+.otr-interface .list-filter-option { padding: .28rem 0; }
+.otr-interface .list-filter-option:has(input:checked) { color: #084298; font-weight: 600; }
+.otr-interface .list-filter-option .form-check-input { margin-top: 0; }
+
+.otr-interface .item-list > :is(.item-card,.observe-row-wrap) {
+    border-radius: .25rem;
+    margin-bottom: .35rem !important;
+}
+.otr-interface .item-list > .item-card > .card-body {
+    padding-top: .65rem !important;
+    padding-bottom: .65rem !important;
+}
+.otr-interface .item-list-clear-mode > .item-card:not(.item-card-open) > .card-body { padding-block: .15rem !important; }
+.otr-interface .item-list :is(.item-clear-detail > .flex-grow-1,.field-name,.field-description) {
+    min-width: 0;
+    max-width: 100%;
+    overflow-wrap: anywhere;
+}
+.otr-interface .item-list .field-description { color: #495057; }
+.otr-interface :is(.otr-list-switch,.list-view-pill,.new-item-toggle):focus-visible,
+.otr-login :is(.perm-confirm-btn-yes-green,.login-numpad-key):focus-visible {
+    outline: 2px solid #0a58ca;
+    outline-offset: 2px;
+}
+
+.otr-login.login-page.perm-confirm-overlay {
+    background: #f5f6f8;
+    overflow-y: auto;
+    padding: 1rem;
+    align-items: safe center;
+}
+.otr-login .login-confirm-box {
+    width: min(100%, 25rem);
+    max-width: none;
+    padding: clamp(1rem, 4vw, 1.65rem);
+    text-align: left;
+    border: 1px solid #d6dae0;
+    border-radius: .6rem;
+    box-shadow: none;
+}
+.otr-login-title { margin: 0 0 1.15rem; font-size: 1.25rem; line-height: 1.4; font-weight: 650; }
+.otr-login .otr-login-label { margin: .25rem 0 .3rem; color: #343a40; font-size: .875rem; font-weight: 600; }
+.otr-login .login-confirm-box .form-control {
+    margin-top: 0 !important;
+    margin-bottom: .7rem !important;
+    min-height: 2.45rem;
+    text-align: left;
+}
+.otr-login .login-captcha-row { justify-content: flex-start; align-items: center; }
+.otr-login .login-captcha-row .form-control { margin-bottom: 0 !important; text-align: center; }
+.otr-login .login-confirm-box .perm-confirm-actions { justify-content: flex-start; }
+.otr-login #login-form .perm-confirm-btn-yes-green { width: 100%; min-height: 2.5rem; }
+
+@media (max-width: 767.98px) {
+    .otr-interface .otr-filter-layout {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "search" "sort" "filters";
+        row-gap: .65rem;
+    }
+    .otr-interface .list-search-input { flex-basis: 8rem; min-width: 0; }
+    .otr-interface .item-row-actions { width: 100%; }
+}

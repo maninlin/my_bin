@@ -1,0 +1,373 @@
+{# 快捷观察列表交互：依赖 #observe-list、#observe-edit-overlay #}
+<script>
+(function () {
+    const overlay = document.getElementById('observe-edit-overlay');
+    const form = document.getElementById('observe-edit-form');
+    const priceWrap = document.querySelector('.observe-edit-price-wrap');
+    const repairWrap = document.querySelector('.observe-edit-repair-wrap');
+    const root = window.APP_ROOT || '';
+    const expandFromUrl = {{ (expand_system_id or '')|tojson }};
+
+    function currentList() {
+        return document.getElementById('observe-list');
+    }
+
+    function stayOnObserveList() {
+        if ((new URLSearchParams(window.location.search).get('view') || '') === 'observe') return true;
+        const path = (window.location.pathname || '').replace(/\/$/, '');
+        return path.endsWith('/observe');
+    }
+
+    function syncObserveActionNext() {
+        if (stayOnObserveList()) {
+            window.ITEM_ACTION_NEXT = window.location.pathname + window.location.search;
+            return;
+        }
+        if (window.ONWAY_PAGE) {
+            window.ITEM_ACTION_NEXT = root + '/onway' + window.location.search;
+        }
+    }
+
+    syncObserveActionNext();
+    window.otrSyncObserveActionNext = syncObserveActionNext;
+
+    function wrapEl(systemId) {
+        return currentList()?.querySelector('.observe-row-wrap[data-system-id="' + systemId + '"]');
+    }
+
+    function rowEl(systemId) {
+        return wrapEl(systemId)?.querySelector('.observe-row');
+    }
+
+    function syncCardClasses(wrap, row) {
+        if (!wrap || !row) return;
+        const catClasses = [
+            'item-card-cat-jin', 'item-card-cat-me', 'item-card-cat-repair',
+            'item-card-cat-suspended', 'item-card-cat-complete',
+            'item-card-cat-me-blue', 'item-card-cat-me-deal-pending',
+            'item-owner-jin', 'item-owner-me', 'item-owner-other', 'item-owner-sold',
+        ];
+        wrap.classList.remove(...catClasses);
+        wrap.classList.add('item-card-cat-' + (row.card_category || 'me'));
+        if (row.is_me_blue_card) wrap.classList.add('item-card-cat-me-blue');
+        if (row.is_me_deal_pending_card) wrap.classList.add('item-card-cat-me-deal-pending');
+        wrap.classList.add('item-owner-' + (row.owner_marker_category || 'jin'));
+        if (row.owner_marker_split_gray) wrap.classList.add('item-owner-sold');
+        wrap.dataset.listCategory = row.card_category || '';
+        wrap.dataset.baseStatus = row.status || '';
+        if (row.sort_jin != null) wrap.dataset.sortJin = String(row.sort_jin);
+        if (row.sort_me_color != null) wrap.dataset.sortLinColor = String(row.sort_me_color);
+        if (row.sort_me_status != null) wrap.dataset.sortLinStatus = String(row.sort_me_status);
+        if (row.updated_at != null) wrap.dataset.updatedAt = row.updated_at;
+        if (row.join_date != null) wrap.dataset.joinDate = row.join_date;
+    }
+
+    function syncGlobalUndoFab() {
+        if (typeof window.refreshUndoFab === 'function') {
+            window.refreshUndoFab();
+        }
+    }
+
+    function applyRow(row) {
+        const wrap = wrapEl(row.system_id);
+        const el = rowEl(row.system_id);
+        if (!el) return;
+        el.dataset.status = row.status || '';
+        el.dataset.line = row.line || '';
+        el.dataset.userCode = row.user_code || '';
+        el.dataset.name = row.name || '';
+        el.dataset.description = row.description || '';
+        el.dataset.listPrice = row.list_price || '';
+        el.dataset.repairPerson = row.repair_person || '';
+        el.dataset.showPrice = row.show_price ? '1' : '0';
+        el.dataset.showRepairPerson = row.show_repair_person ? '1' : '0';
+        el.dataset.inObserve = row.in_observe ? '1' : '0';
+
+        const lineNode = el.querySelector('.observe-line');
+        if (lineNode) lineNode.textContent = row.line || '（无摘要）';
+
+        const undoBtn = el.querySelector('.observe-undo-btn');
+        if (undoBtn) {
+            undoBtn.classList.toggle('d-none', !row.can_undo_next);
+            undoBtn.disabled = false;
+        }
+
+        const nextBtn = el.querySelector('.observe-next-btn');
+        if (nextBtn) {
+            if (row.next_action && row.next_label) {
+                nextBtn.textContent = row.next_label;
+                nextBtn.disabled = false;
+                nextBtn.dataset.action = row.next_action;
+                nextBtn.classList.remove('d-none');
+            } else {
+                nextBtn.disabled = true;
+                nextBtn.classList.add('d-none');
+            }
+        }
+
+        el.classList.toggle('observe-row-done', !row.in_observe);
+        wrap?.classList.toggle('observe-row-done', !row.in_observe);
+        syncCardClasses(wrap, row);
+    }
+
+    window.applyObserveItemUpdate = async function (systemId, data, uiState) {
+        data = data || {};
+        const wrap = wrapEl(systemId);
+        if (!wrap) return;
+
+        if (data.deleted) {
+            if (window.otrLeave) await window.otrLeave(wrap);
+            else wrap.remove();
+            window.otrCacheDropItem?.(systemId);
+            window.otrCacheDropLists?.();
+            window.otrCacheRememberVisibleCards?.();
+            return;
+        }
+        if (window.ONWAY_PAGE && data.left_onway) {
+            wrap.classList.add('item-onway-left');
+        }
+
+        if (wrap.classList.contains('observe-row-expanded') && data.html) {
+            const body = wrap.querySelector('.observe-row-detail-body');
+            if (body) {
+                body.innerHTML = data.html;
+                body.dataset.loaded = '1';
+                if (typeof restoreCardUiState === 'function' && uiState) {
+                    restoreCardUiState(systemId, uiState);
+                }
+                if (typeof syncGalleryButtonText === 'function') {
+                    syncGalleryButtonText(systemId);
+                    syncGalleryMainButton(systemId);
+                }
+            }
+        }
+
+        let row = data.row;
+        if (!row) {
+            const res = await fetch(root + '/observe/' + systemId + '/row', { credentials: 'same-origin' });
+            const payload = await res.json().catch(function () { return null; });
+            if (payload && payload.ok) row = payload.row;
+        }
+        if (row) applyRow(row);
+        window.otrCacheDropParts?.(systemId);
+        window.otrCacheRememberCard?.(wrapEl(systemId));
+        window.otrCacheDropLists?.();
+        window.otrCacheRememberVisibleCards?.();
+    };
+
+    async function postJson(url, body) {
+        const opts = { method: 'POST', credentials: 'same-origin' };
+        if (body instanceof FormData) {
+            opts.body = body;
+        }
+        let res;
+        try {
+            res = await fetch(url, opts);
+        } catch (err) {
+            return { ok: false, error: err.message || window.t('common.operation_failed') };
+        }
+        const data = await res.json().catch(function () { return { ok: false, error: '响应无效' }; });
+        if (!res.ok && data.ok !== false) {
+            data.ok = false;
+            data.error = data.error || ('HTTP ' + res.status);
+        }
+        return data;
+    }
+
+    async function loadCardDetail(wrap) {
+        const body = wrap.querySelector('.observe-row-detail-body');
+        if (!body || body.dataset.loaded === '1') return;
+        const sid = wrap.dataset.systemId;
+        const cached = window.otrCacheGetPart?.(sid, 'observe');
+        if (cached != null) {
+            body.innerHTML = cached;
+            body.dataset.loaded = '1';
+        } else {
+            const res = await fetch(root + '/observe/' + sid + '/card', { credentials: 'same-origin' });
+            if (!res.ok) {
+                throw new Error(window.t('common.load_failed'));
+            }
+            body.innerHTML = await res.text();
+            body.dataset.loaded = '1';
+            window.otrCacheSavePart?.(sid, 'observe', body.innerHTML);
+        }
+        if (typeof syncGalleryButtonText === 'function') {
+            syncGalleryButtonText(sid);
+            syncGalleryMainButton(sid);
+        }
+    }
+
+    function setExpanded(wrap, open) {
+        const detail = wrap.querySelector('.observe-row-detail');
+        const compact = wrap.querySelector('.observe-row');
+        if (!detail || !compact) return;
+        const snap = window.otrCaptureList?.();
+        detail.classList.toggle('d-none', !open);
+        compact.classList.toggle('d-none', open);
+        wrap.classList.toggle('observe-row-expanded', open);
+        if (open && detail) window.otrReveal?.(detail);
+        window.otrPlayListFlip?.(snap);
+    }
+
+    async function expandRow(wrap) {
+        if (!wrap || wrap.classList.contains('observe-row-expanded')) return;
+        try {
+            await loadCardDetail(wrap);
+            setExpanded(wrap, true);
+        } catch (err) {
+            alert(err.message || window.t('observe.expand_failed'));
+        }
+    }
+
+    function collapseRow(wrap) {
+        if (!wrap) return;
+        setExpanded(wrap, false);
+    }
+
+    document.addEventListener('click', async function (e) {
+        const list = currentList();
+        if (!list || !list.contains(e.target)) return;
+        // 收起按钮在右上角，整条工具栏空白处也可收起
+        const collapseBar = e.target.closest('.observe-row-detail-toolbar');
+        if (collapseBar) {
+            if (e.target.closest('button') && !e.target.closest('.observe-collapse-btn')) {
+                return;
+            }
+            collapseRow(collapseBar.closest('.observe-row-wrap'));
+            return;
+        }
+
+        const undoBtn = e.target.closest('.observe-undo-btn');
+        if (undoBtn) {
+            e.stopPropagation();
+            const row = undoBtn.closest('.observe-row');
+            if (!row || undoBtn.disabled) return;
+            undoBtn.disabled = true;
+            const sid = row.dataset.systemId;
+            const data = await postJson(root + '/observe/' + sid + '/undo-next');
+            if (data.ok) {
+                const snap = window.otrCaptureList?.();
+                applyRow(data.row);
+                await window.otrAfterCardChange?.(data.row.system_id, snap);
+                syncGlobalUndoFab();
+            } else {
+                undoBtn.disabled = false;
+                alert(data.error || window.t('observe.undo_failed'));
+            }
+            return;
+        }
+
+        const nextBtn = e.target.closest('.observe-next-btn');
+        if (nextBtn) {
+            const row = nextBtn.closest('.observe-row');
+            if (!row || nextBtn.disabled) return;
+            const sid = row.dataset.systemId;
+            const wrap = wrapEl(sid);
+            const originalLabel = nextBtn.textContent;
+            const processing = window.t('common.processing') || '处理中…';
+            nextBtn.disabled = true;
+            nextBtn.classList.add('is-pending');
+            nextBtn.textContent = processing;
+            wrap?.classList.add('is-optimistic');
+            window.otrSetBusy?.(wrap, true);
+            const line = wrap?.querySelector('.observe-line');
+            if (line) line.dataset.processingLabel = String(processing).replace(/[.…]+$/, '');
+            let data;
+            try {
+                data = await postJson(root + '/observe/' + sid + '/next');
+            } catch (err) {
+                data = { ok: false, error: err.message || window.t('common.operation_failed') };
+            }
+            wrap?.classList.remove('is-optimistic');
+            window.otrSetBusy?.(wrap, false);
+            if (line) delete line.dataset.processingLabel;
+            if (data.ok) {
+                const snap = window.otrCaptureList?.();
+                if (data.row) applyRow(data.row);
+                await window.otrAfterCardChange?.(sid, snap);
+                if (window.ONWAY_PAGE && data.left_onway) {
+                    wrapEl(sid)?.classList.add('item-onway-left');
+                }
+                syncGlobalUndoFab();
+            } else {
+                nextBtn.disabled = false;
+                nextBtn.classList.remove('is-pending');
+                nextBtn.textContent = originalLabel;
+                alert(data.error || window.t('common.operation_failed'));
+            }
+            return;
+        }
+
+        const editBtn = e.target.closest('.observe-edit-btn');
+        if (editBtn) {
+            const row = editBtn.closest('.observe-row');
+            if (!row) return;
+            document.getElementById('observe-edit-sid').value = row.dataset.systemId;
+            document.getElementById('observe-edit-user').value = row.dataset.userCode || '';
+            document.getElementById('observe-edit-name').value = row.dataset.name || '';
+            document.getElementById('observe-edit-desc').value = row.dataset.description || '';
+            document.getElementById('observe-edit-price').value = row.dataset.listPrice || '';
+            document.getElementById('observe-edit-repair').value = row.dataset.repairPerson || '';
+            priceWrap?.classList.toggle('d-none', row.dataset.showPrice !== '1');
+            repairWrap?.classList.toggle('d-none', row.dataset.showRepairPerson !== '1');
+            overlay?.classList.remove('d-none');
+            return;
+        }
+
+        const toggle = e.target.closest('.observe-row-toggle');
+        const rowClick = e.target.closest('.observe-row');
+        if ((toggle || (rowClick && !e.target.closest('.observe-row-actions') && !e.target.closest('.observe-undo-btn'))) && rowClick) {
+            const wrap = rowClick.closest('.observe-row-wrap');
+            if (wrap?.classList.contains('observe-row-expanded')) return;
+            await expandRow(wrap);
+        }
+    });
+
+    document.addEventListener('keydown', function (e) {
+        const list = currentList();
+        if (!list || !list.contains(e.target)) return;
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const toggle = e.target.closest('.observe-row-toggle');
+        if (!toggle) return;
+        e.preventDefault();
+        const wrap = toggle.closest('.observe-row-wrap');
+        if (wrap?.classList.contains('observe-row-expanded')) return;
+        expandRow(wrap);
+    });
+
+    document.getElementById('observe-edit-cancel')?.addEventListener('click', function () {
+        overlay?.classList.add('d-none');
+    });
+
+    overlay?.addEventListener('click', function (e) {
+        if (e.target === overlay) overlay.classList.add('d-none');
+    });
+
+    form?.addEventListener('submit', async function (e) {
+        e.preventDefault();
+        const sid = document.getElementById('observe-edit-sid').value;
+        const fd = new FormData(form);
+        const data = await postJson(root + '/observe/' + sid + '/edit', fd);
+        if (data.ok) {
+            applyRow(data.row);
+            overlay?.classList.add('d-none');
+            syncGlobalUndoFab();
+        } else {
+            alert(data.error || window.t('observe.save_failed'));
+        }
+    });
+
+    if (expandFromUrl) {
+        (async function () {
+            if (!wrapEl(expandFromUrl) && typeof window.otrEnsureListFilled === 'function') {
+                await window.otrEnsureListFilled();
+            }
+            const wrap = wrapEl(expandFromUrl);
+            if (wrap) {
+                await expandRow(wrap);
+                wrap.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            }
+        })();
+    }
+})();
+</script>

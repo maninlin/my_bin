@@ -1,0 +1,13 @@
+{% if (request.script_root or '') == '/otr' or request.path.startswith('/otr') %}
+<div id="otr-loadbar" class="otr-loadbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="页面加载进度" hidden>
+    <div class="otr-loadbar-fill" id="otr-loadbar-fill"></div>
+    <span class="otr-loadbar-text" id="otr-loadbar-text">0%</span>
+</div>
+<style>
+.otr-loadbar{position:fixed;top:0;left:0;right:0;z-index:4000;height:18px;pointer-events:none}
+.otr-loadbar-fill{height:3px;width:0;border-radius:0 999px 999px 0;background:#0285ff;transition:width .12s linear}
+.otr-loadbar-text{position:absolute;top:5px;right:8px;color:#0285ff;font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.02em;line-height:1}
+.otr-loadbar.is-done{opacity:0;transition:opacity .2s ease}
+</style>
+<script src="{{ url_for('static', filename='otr-loadbar.js', v='6') }}"></script>
+{% endif %}

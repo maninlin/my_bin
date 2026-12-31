@@ -1,0 +1,24 @@
+<div class="item-gallery" data-system-id="{{ item.system_id }}">
+    <div class="d-flex flex-wrap justify-content-end align-items-center gap-2 mb-2">
+        <div class="item-gallery-toolbar d-flex flex-wrap gap-1 align-items-center">
+            {% if can_write %}
+            <button type="button" class="btn btn-sm btn-outline-primary gallery-edit-toggle">{{ tb('gallery.edit') }}</button>
+            {% endif %}
+            <button type="button" class="btn btn-sm btn-outline-secondary gallery-collapse-inline">{{ tb('gallery.collapse') }}</button>
+            {% if can_write %}
+            <div class="gallery-edit-actions d-none d-flex flex-wrap gap-1 align-items-center">
+                <label class="btn btn-sm btn-outline-secondary mb-0 gallery-pick-label">
+                    {{ tb('gallery.pick') }}
+                    <input type="file" class="d-none gallery-file-input" accept="image/*" multiple>
+                </label>
+                <label class="btn btn-sm btn-outline-secondary mb-0 gallery-camera-label">
+                    {{ tb('gallery.camera') }}
+                    <input type="file" class="d-none gallery-camera-input" accept="image/*" capture="environment">
+                </label>
+                <button type="button" class="btn btn-sm btn-secondary gallery-edit-done">{{ tb('common.done') }}</button>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+    <div class="gallery-thumbs-grid" id="gallery-thumbs-{{ item.system_id }}"></div>
+</div>

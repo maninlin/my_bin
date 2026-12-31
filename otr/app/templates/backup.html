@@ -1,0 +1,237 @@
+{% extends "base.html" %}
+
+{% block title %}备份 - {{ app_brand }}{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+    <h1 class="h3 mb-3">备份</h1>
+    <div class="d-flex flex-wrap gap-2 backup-top-actions">
+        <button type="button" class="btn btn-outline-primary" id="btn-show-online-backup">{{ tb('backup.online') }}</button>
+        <button type="button" class="btn btn-outline-secondary" id="btn-export-backup">{{ tb('backup.export') }}</button>
+        <button type="button" class="btn btn-outline-secondary" id="btn-show-import-backup">{{ tb('backup.import') }}</button>
+    </div>
+</div>
+
+<div id="online-backup-panel" class="card mb-3 d-none">
+    <div class="card-body">
+        <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+            <button type="button" class="btn btn-sm btn-outline-secondary backup-person-btn" data-person="jin">{{ tb('backup.by_jin') }}</button>
+            <button type="button" class="btn btn-sm btn-outline-secondary backup-person-btn" data-person="me">{{ tb('backup.by_me') }}</button>
+            <form method="post" action="{{ url_for('items.create_online_backup') }}" class="d-inline" id="online-backup-form">
+                <input type="hidden" name="backup_by" id="backup-by-input" value="">
+                <button type="submit" class="btn btn-sm btn-primary" id="online-backup-confirm" disabled>{{ tb('backup.confirm') }}</button>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div id="import-backup-panel" class="card mb-3 d-none">
+    <div class="card-body">
+        <form method="post" action="{{ url_for('items.import_backup') }}" enctype="multipart/form-data">
+            <div class="mb-3">
+                <label class="form-label">备份文件</label>
+                <input type="file" class="form-control" name="backup_file" accept=".txt,text/plain" required>
+            </div>
+            <button type="submit" class="btn btn-primary btn-sm">{{ tb('backup.start_import') }}</button>
+        </form>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-header py-2">线上备份列表</div>
+    <div class="card-body p-0">
+        {% if online_backups %}
+        <ul class="list-group list-group-flush">
+            {% for backup in online_backups %}
+            <li class="list-group-item backup-list-row">
+                <div class="backup-list-main">
+                    <div class="backup-list-meta">
+                        <span class="backup-list-person">{{ backup.backup_by }}</span>
+                        <span class="backup-list-date">{{ backup.display_at }}</span>
+                    </div>
+                    <span class="backup-list-filename">{{ backup.filename }}</span>
+                </div>
+                <button type="button"
+                        class="btn btn-sm btn-outline-danger restore-backup-btn"
+                        data-filename="{{ backup.filename }}"
+                        data-person="{{ backup.backup_by }}"
+                        data-date="{{ backup.display_at }}">{{ tb('backup.restore') }}</button>
+            </li>
+            {% endfor %}
+        </ul>
+        {% else %}
+        <div class="text-muted small p-3">暂无线上备份</div>
+        {% endif %}
+    </div>
+</div>
+
+{# 导出备份确认 #}
+<div id="export-backup-overlay" class="perm-confirm-overlay d-none">
+    <div class="perm-confirm-box">
+        <div class="perm-confirm-title">{{ t('dialog.smart_title') }}</div>
+        <div class="perm-confirm-text">{{ t('backup.export_confirm') }}</div>
+        <div class="perm-confirm-actions">
+            <button type="button" class="btn btn-sm perm-confirm-btn-no-gray" id="export-backup-no">{{ tb('dialog.no') }}</button>
+            <button type="button" class="btn btn-sm perm-confirm-btn-yes-green" id="export-backup-yes">{{ tb('dialog.ok') }}</button>
+        </div>
+    </div>
+</div>
+
+{# 恢复备份确认（两位数乘法，与权限 1→2 相同风格） #}
+<div id="restore-backup-overlay" class="perm-confirm-overlay d-none">
+    <div class="perm-confirm-box">
+        <div class="perm-confirm-title">{{ t('dialog.smart_title') }}</div>
+        <div class="perm-confirm-text" id="restore-backup-text">{{ t('backup.restore_confirm') }}</div>
+        <input type="text"
+               class="form-control form-control-sm mt-2 mb-3"
+               id="restore-challenge-input"
+               placeholder=""
+               autocomplete="off">
+        <form method="post" id="restore-backup-form" action="">
+            <input type="hidden" name="challenge_answer" id="restore-challenge-answer-hidden" value="">
+            <input type="hidden" name="challenge_expected" id="restore-challenge-expected-hidden" value="">
+            <div class="perm-confirm-actions">
+                <button type="button" class="btn btn-sm perm-confirm-btn-no-blue" id="restore-backup-no">{{ tb('dialog.no') }}</button>
+                <button type="submit" class="btn btn-sm perm-confirm-btn-yes-warn" id="restore-backup-yes">{{ tb('dialog.ok') }}</button>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+    const onlinePanel = document.getElementById('online-backup-panel');
+    const importPanel = document.getElementById('import-backup-panel');
+    const backupByInput = document.getElementById('backup-by-input');
+    const confirmBtn = document.getElementById('online-backup-confirm');
+    const exportOverlay = document.getElementById('export-backup-overlay');
+    const exportUrl = '{{ url_for("items.export_backup") }}';
+
+    const restoreOverlay = document.getElementById('restore-backup-overlay');
+    const restoreText = document.getElementById('restore-backup-text');
+    const restoreInput = document.getElementById('restore-challenge-input');
+    const restoreForm = document.getElementById('restore-backup-form');
+    const restoreAnswerHidden = document.getElementById('restore-challenge-answer-hidden');
+    const restoreExpectedHidden = document.getElementById('restore-challenge-expected-hidden');
+    const restoreNo = document.getElementById('restore-backup-no');
+    const restoreYes = document.getElementById('restore-backup-yes');
+    let restoreChallengeAnswer = '';
+
+    function hidePanels() {
+        onlinePanel?.classList.add('d-none');
+        importPanel?.classList.add('d-none');
+    }
+
+    document.getElementById('btn-show-online-backup')?.addEventListener('click', function() {
+        importPanel?.classList.add('d-none');
+        onlinePanel?.classList.toggle('d-none');
+    });
+
+    document.getElementById('btn-show-import-backup')?.addEventListener('click', function() {
+        onlinePanel?.classList.add('d-none');
+        importPanel?.classList.toggle('d-none');
+    });
+
+    document.querySelectorAll('.backup-person-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            document.querySelectorAll('.backup-person-btn').forEach(function(b) {
+                b.classList.remove('backup-person-selected');
+            });
+            btn.classList.add('backup-person-selected');
+            if (backupByInput) backupByInput.value = btn.dataset.person || '';
+            if (confirmBtn) confirmBtn.disabled = !backupByInput.value;
+        });
+    });
+
+    document.getElementById('online-backup-form')?.addEventListener('submit', function(e) {
+        if (!backupByInput?.value) {
+            e.preventDefault();
+        }
+    });
+
+    document.getElementById('btn-export-backup')?.addEventListener('click', function() {
+        hidePanels();
+        exportOverlay?.classList.remove('d-none');
+    });
+
+    document.getElementById('export-backup-no')?.addEventListener('click', function() {
+        exportOverlay?.classList.add('d-none');
+    });
+
+    exportOverlay?.addEventListener('click', function(e) {
+        if (e.target === exportOverlay) exportOverlay.classList.add('d-none');
+    });
+
+    document.getElementById('export-backup-yes')?.addEventListener('click', function() {
+        exportOverlay?.classList.add('d-none');
+        window.location.href = exportUrl;
+    });
+
+    function closeRestoreOverlay() {
+        restoreOverlay?.classList.add('d-none');
+        restoreChallengeAnswer = '';
+        if (restoreInput) restoreInput.value = '';
+        if (restoreAnswerHidden) restoreAnswerHidden.value = '';
+        if (restoreExpectedHidden) restoreExpectedHidden.value = '';
+        if (restoreYes) restoreYes.className = 'btn btn-sm perm-confirm-btn-yes-warn';
+    }
+
+    function openRestoreOverlay(filename, person, dateText) {
+        const a = Math.floor(Math.random() * 90) + 10;
+        const b = Math.floor(Math.random() * 90) + 10;
+        restoreChallengeAnswer = String(a * b);
+        if (restoreText) {
+            restoreText.textContent = window.t('backup.restore_confirm_named', { person: person, date: dateText });
+        }
+        if (restoreInput) {
+            restoreInput.value = '';
+            restoreInput.placeholder = a + '*' + b + '=?';
+        }
+        if (restoreForm) {
+            restoreForm.action = (window.APP_ROOT || '') + '/backup/restore/' + encodeURIComponent(filename);
+        }
+        if (restoreYes) restoreYes.className = 'btn btn-sm perm-confirm-btn-yes-warn';
+        restoreOverlay?.classList.remove('d-none');
+        restoreInput?.focus();
+    }
+
+    document.querySelectorAll('.restore-backup-btn').forEach(function(btn) {
+        btn.addEventListener('click', function() {
+            openRestoreOverlay(btn.dataset.filename, btn.dataset.person, btn.dataset.date);
+        });
+    });
+
+    restoreNo?.addEventListener('click', closeRestoreOverlay);
+    restoreOverlay?.addEventListener('click', function(e) {
+        if (e.target === restoreOverlay) closeRestoreOverlay();
+    });
+
+    restoreInput?.addEventListener('input', function() {
+        const value = (restoreInput.value || '').trim();
+        if (!restoreYes) return;
+        if (restoreChallengeAnswer && value === restoreChallengeAnswer) {
+            restoreYes.className = 'btn btn-sm perm-confirm-btn-yes-strong';
+        } else {
+            restoreYes.className = 'btn btn-sm perm-confirm-btn-yes-warn';
+        }
+    });
+
+    restoreForm?.addEventListener('submit', function(e) {
+        const value = (restoreInput?.value || '').trim();
+        if (!restoreChallengeAnswer || value !== restoreChallengeAnswer) {
+            e.preventDefault();
+            return;
+        }
+        if (restoreAnswerHidden) restoreAnswerHidden.value = value;
+        if (restoreExpectedHidden) restoreExpectedHidden.value = restoreChallengeAnswer;
+    });
+
+    {% if show_import_panel %}
+    onlinePanel?.classList.add('d-none');
+    importPanel?.classList.remove('d-none');
+    {% endif %}
+})();
+</script>
+{% endblock %}

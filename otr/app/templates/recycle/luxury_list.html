@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+
+{% block title %}豪华回收站 - {{ app_brand }}{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+    <h1 class="h3">豪华回收站</h1>
+    <p class="text-muted mb-0">此处的商品已从普通回收站移入，系统编号不会重复使用。</p>
+</div>
+
+{% if items %}
+<div class="item-list">
+    {% for item in items %}
+    <div class="item-card card mb-2">
+        <div class="card-body py-3">
+            {% include "items/_summary_view.html" %}
+            <div class="mt-2">
+                <button type="button" class="btn btn-sm btn-outline-secondary"
+                        onclick="toggleRecycleFull('{{ item.system_id }}')">{{ tb('card.expand_detail') }}</button>
+            </div>
+            <div id="recycle-full-{{ item.system_id }}" class="item-full-panel d-none mt-3">
+                {% set editing = false %}{% set readonly = true %}
+                {% include "items/_full_detail.html" %}
+                {% if item.deleted_at %}
+                <div class="detail-field mt-2">
+                    <span class="detail-label">移入回收站</span>{{ item.deleted_at.strftime('%Y-%m-%d %H:%M') }}
+                </div>
+                {% endif %}
+                {% if item.luxury_deleted_at %}
+                <div class="detail-field">
+                    <span class="detail-label">移入豪华回收站</span>{{ item.luxury_deleted_at.strftime('%Y-%m-%d %H:%M') }}
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="text-center text-muted py-5"><p>豪华回收站为空</p></div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+function toggleRecycleFull(systemId) {
+    document.getElementById('recycle-full-' + systemId).classList.toggle('d-none');
+}
+</script>
+{% endblock %}

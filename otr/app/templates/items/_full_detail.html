@@ -1,0 +1,94 @@
+<div class="full-detail-content">
+    <div class="row g-3">
+        <div class="col-md-6">
+            <div class="detail-field"><span class="detail-label">系统编号</span>{{ item.system_id }}</div>
+            <div class="detail-field">
+                <span class="detail-label">物品所属</span>
+                {% if editing %}
+                <select class="form-select form-select-sm d-inline-block w-auto" name="owner" form="full-form-{{ item.system_id }}">
+                    <option value="">未填</option>
+                    {% for key, label in owner_options.items() %}
+                    <option value="{{ key }}" {% if item.owner == key %}selected{% endif %}>{{ label }}</option>
+                    {% endfor %}
+                </select>
+                {% else %}
+                {{ item.label_for('owner', item.owner) }}
+                {% endif %}
+            </div>
+            <div class="detail-field">
+                <span class="detail-label">商品细节描述</span>
+                {% if editing %}
+                <textarea class="form-control form-control-sm" name="description" rows="2" form="full-form-{{ item.system_id }}">{{ item.description or '' }}</textarea>
+                {% else %}
+                {{ item.description or '未填' }}
+                {% endif %}
+            </div>
+            <div class="detail-field"><span class="detail-label">采购时间</span>{{ item.format_date(item.purchased_at) }}</div>
+            <div class="detail-field"><span class="detail-label">售出时间</span>{{ item.format_date(item.sold_at) }}</div>
+            <div class="detail-field"><span class="detail-label">发货时间</span>{{ item.format_date(item.shipped_at) }}</div>
+            {% if item.handling_method == 'other' %}
+            <div class="detail-field">
+                <span class="detail-label">其他人姓名</span>
+                {% if editing %}
+                <input type="text" class="form-control form-control-sm d-inline-block w-auto" name="other_person"
+                       form="full-form-{{ item.system_id }}" value="{{ item.other_person or '' }}">
+                {% else %}
+                {{ item.other_person or '未填' }}
+                {% endif %}
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+{% if not readonly %}
+<form method="post" action="{{ url_for('items.save_full', system_id=item.system_id) }}"
+      id="full-form-{{ item.system_id }}" class="d-none">
+    <input type="hidden" name="_full" value="1">
+    <input type="hidden" name="_edit" id="full-edit-flag-{{ item.system_id }}" value="0">
+</form>
+
+<div class="detail-actions mt-3 pt-3 border-top d-flex flex-wrap gap-2 align-items-center">
+    {% if editing %}
+    <button type="submit" class="btn btn-sm btn-primary" form="full-form-{{ item.system_id }}"
+            onclick="document.getElementById('full-edit-flag-{{ item.system_id }}').value='1'">{{ tb('card.save_detail') }}</button>
+    {% endif %}
+
+    {% if item.is_deleted %}
+    <form method="post"
+          action="{{ url_for('items.item_action', system_id=item.system_id, action='restore_recycle') }}"
+          class="d-inline action-form">
+        <input type="hidden" name="_full" value="1">
+        <input type="hidden" name="_edit" value="{{ '1' if editing else '0' }}">
+        <button type="submit" class="btn btn-sm btn-outline-primary">{{ tb('action.restore_recycle') }}</button>
+    </form>
+    {% else %}
+    {% if not item.is_onway and not onway_page|default(false) %}
+    <form method="post"
+          action="{{ url_for('items.item_action', system_id=item.system_id, action='return_onway') }}"
+          class="d-inline action-form">
+        <input type="hidden" name="_full" value="1">
+        <input type="hidden" name="_edit" value="{{ '1' if editing else '0' }}">
+        <button type="submit" class="btn btn-sm btn-outline-secondary">{{ tb('action.return_onway') }}</button>
+    </form>
+    {% endif %}
+    {% if not onway_page|default(false) %}
+    <form method="post" action="{{ url_for('items.delete_item', system_id=item.system_id) }}" class="d-inline"
+          onsubmit="return confirm('确定将此商品（系统编号 {{ item.system_id }}）移入回收站吗？\n\n移入后可在回收站查看，编号不会重复使用。');">
+        <button type="submit" class="btn btn-sm btn-outline-danger">{{ tb('action.to_recycle') }}</button>
+    </form>
+    {% endif %}
+    {% endif %}
+
+    {% if item.is_workflow_complete %}
+    <form method="post"
+          action="{{ url_for('items.item_action', system_id=item.system_id, action='reset_status') }}"
+          class="d-inline action-form"
+          onsubmit="return confirm('确定将此商品（系统编号 {{ item.system_id }}）的状态复原吗？\n\n将清除所有操作记录，仅保留商品基本信息。');">
+        <input type="hidden" name="_full" value="1">
+        <input type="hidden" name="_edit" value="{{ '1' if editing else '0' }}">
+        <button type="submit" class="btn btn-sm btn-outline-danger">{{ tb('action.reset_status') }}</button>
+    </form>
+    {% endif %}
+</div>
+{% endif %}

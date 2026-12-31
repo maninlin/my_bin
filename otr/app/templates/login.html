@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="{{ 'en' if ui_locale == 'en' else 'zh-CN' }}">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>登录 - {{ app_brand }}</title>
+    <link href="{{ url_for('static', filename='vendor/bootstrap/bootstrap.min.css') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='style.css', v='12') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='pwcn-otr.css', v='21') }}" rel="stylesheet">
+    <link href="{{ url_for('static', filename='otr-motion.css', v='7') }}" rel="stylesheet">
+</head>
+<body class="login-page perm-confirm-overlay otr-login pwcn">
+    <div class="perm-confirm-box login-confirm-box">
+        {% if show_courtesy %}
+        <div class="perm-confirm-title">你好</div>
+        <div class="perm-confirm-text">{{ courtesy_message }}</div>
+        <form method="post">
+            <input type="hidden" name="step" value="courtesy_confirm">
+            {% if next_url %}
+            <input type="hidden" name="next" value="{{ next_url }}">
+            {% elif request.args.get('next') %}
+            <input type="hidden" name="next" value="{{ request.args.get('next') }}">
+            {% endif %}
+            <div class="perm-confirm-actions mt-3">
+                <button type="submit" class="btn btn-sm perm-confirm-btn-yes-green">{{ tb('auth.login_confirm') }}</button>
+            </div>
+        </form>
+        {% else %}
+        <h1 class="otr-login-title">{{ app_brand }}</h1>
+        <form method="post" autocomplete="off" data-lpignore="true" data-1p-ignore="true" id="login-form">
+            <input type="hidden" name="step" value="credentials">
+            {% if request.args.get('next') %}
+            <input type="hidden" name="next" value="{{ request.args.get('next') }}">
+            {% endif %}
+            <label for="acc_a" class="form-label otr-login-label">{{ t('auth.placeholder_username') }}</label>
+            <input type="text"
+                   class="form-control form-control-sm mt-2 mb-2"
+                   id="acc_a"
+                   name="acc_a"
+                   autocomplete="off"
+                   autocapitalize="off"
+                   autocorrect="off"
+                   spellcheck="false"
+                   data-lpignore="true"
+                   data-1p-ignore="true"
+                   value="{{ form_username or '' }}"
+                   required
+                   {% if not form_username %}autofocus{% endif %}>
+            <label for="acc_b" class="form-label otr-login-label">{{ t('auth.placeholder_password') }}</label>
+            <input type="text"
+                   class="form-control form-control-sm mb-2"
+                   id="acc_b"
+                   name="acc_b"
+                   autocomplete="off"
+                   autocapitalize="off"
+                   autocorrect="off"
+                   spellcheck="false"
+                   data-lpignore="true"
+                   data-1p-ignore="true"
+                   value="{{ form_password or '' }}"
+                   required>
+            <label for="acc_c" class="form-label otr-login-label">{{ t('auth.placeholder_captcha') }}</label>
+            <div class="login-captcha-row mb-3">
+                <img id="login-captcha-img"
+                     class="login-captcha-img"
+                     src="{{ url_for('auth.login_captcha') }}"
+                     alt="验证码"
+                     height="56">
+                <input type="text"
+                       class="form-control form-control-sm login-captcha-input"
+                       id="acc_c"
+                       name="acc_c"
+                       inputmode="none"
+                       readonly
+                       autocomplete="off"
+                       autocapitalize="off"
+                       autocorrect="off"
+                       spellcheck="false"
+                       data-lpignore="true"
+                       data-1p-ignore="true"
+                       value=""
+                       required>
+            </div>
+            <div class="perm-confirm-actions">
+                <button type="submit" class="btn btn-sm perm-confirm-btn-yes-green">{{ tb('common.access') }}</button>
+            </div>
+        </form>
+        {% endif %}
+    </div>
+
+    <div id="login-numpad" class="login-numpad d-none" aria-hidden="true">
+        <div class="login-numpad-card" id="login-numpad-card">
+            <div class="login-numpad-grid">
+                <button type="button" class="login-numpad-key" data-key="1">1</button>
+                <button type="button" class="login-numpad-key" data-key="2">2</button>
+                <button type="button" class="login-numpad-key" data-key="3">3</button>
+                <button type="button" class="login-numpad-key" data-key="4">4</button>
+                <button type="button" class="login-numpad-key" data-key="5">5</button>
+                <button type="button" class="login-numpad-key" data-key="6">6</button>
+                <button type="button" class="login-numpad-key" data-key="7">7</button>
+                <button type="button" class="login-numpad-key" data-key="8">8</button>
+                <button type="button" class="login-numpad-key" data-key="9">9</button>
+                <button type="button" class="login-numpad-key login-numpad-back" data-key="back">⌫</button>
+                <button type="button" class="login-numpad-key" data-key="0">0</button>
+                <button type="button" class="login-numpad-key login-numpad-done" data-key="done">{{ tb('auth.numpad_done') }}</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="toast-container" class="toast-capsule-container" aria-live="polite">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+            <div class="toast-capsule toast-capsule-{{ category if category == 'success' else 'danger' }}" role="status">
+                {{ message }}
+            </div>
+            {% endfor %}
+        {% endwith %}
+    </div>
+
+    <script>
+    document.querySelectorAll('.toast-capsule').forEach(function(el) {
+        setTimeout(function() {
+            el.classList.add('toast-capsule-hide');
+            setTimeout(function() { el.remove(); }, 300);
+        }, 2000);
+    });
+
+    (function () {
+        const img = document.getElementById('login-captcha-img');
+        if (!img) return;
+        function refreshCaptcha() {
+            const base = img.getAttribute('src').split('?')[0];
+            img.src = base + '?t=' + Date.now();
+        }
+        img.addEventListener('click', refreshCaptcha);
+    })();
+
+    (function () {
+        const input = document.getElementById('acc_c');
+        const pad = document.getElementById('login-numpad');
+        const card = document.getElementById('login-numpad-card');
+        if (!input || !pad || !card) return;
+
+        const MAX_LEN = 2;
+
+        function showPad() {
+            pad.classList.remove('d-none');
+            pad.setAttribute('aria-hidden', 'false');
+            input.classList.add('is-numpad-open');
+        }
+
+        function hidePad() {
+            pad.classList.add('d-none');
+            pad.setAttribute('aria-hidden', 'true');
+            input.classList.remove('is-numpad-open');
+        }
+
+        function appendDigit(d) {
+            const cur = input.value || '';
+            if (cur.length >= MAX_LEN) return;
+            input.value = cur + d;
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
+        function backspace() {
+            input.value = (input.value || '').slice(0, -1);
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        }
+
+        input.addEventListener('focus', function (e) {
+            e.preventDefault();
+            input.blur();
+            showPad();
+        });
+        input.addEventListener('click', function (e) {
+            e.preventDefault();
+            showPad();
+        });
+
+        card.addEventListener('click', function (e) {
+            const btn = e.target.closest('[data-key]');
+            if (!btn) return;
+            e.preventDefault();
+            const key = btn.dataset.key;
+            if (key === 'back') {
+                backspace();
+            } else if (key === 'done') {
+                hidePad();
+            } else if (/^[0-9]$/.test(key)) {
+                appendDigit(key);
+            }
+        });
+
+        pad.addEventListener('click', function (e) {
+            if (e.target === pad) hidePad();
+        });
+    })();
+    </script>
+    <script src="{{ url_for('static', filename='otr-motion.js', v='4') }}"></script>
+</body>
+</html>

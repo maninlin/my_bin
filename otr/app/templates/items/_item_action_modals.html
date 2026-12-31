@@ -1,0 +1,100 @@
+{# 商品操作相关弹窗（列表页共用） #}
+<div class="modal fade" id="setPriceModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <form method="post" id="setPriceForm">
+                <div class="modal-header">
+                    <h5 class="modal-title">填写价格</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="number" step="1" min="0" class="form-control" name="list_price" required
+                           placeholder="价格">
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">{{ tb('common.cancel') }}</button>
+                    <button type="submit" class="btn btn-primary btn-sm">{{ tb('common.save') }}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="otherHandlingModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <form method="post" id="otherHandlingForm">
+                <div class="modal-header">
+                    <h5 class="modal-title">给其他人</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <input type="hidden" name="handling_method" value="other">
+                    <label class="form-label">其他人姓名（可选）</label>
+                    <input type="text" class="form-control" name="other_person" placeholder="">
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">{{ tb('common.cancel') }}</button>
+                    <button type="submit" class="btn btn-primary btn-sm">{{ tb('common.confirm') }}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="needRepairModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <form method="post" id="needRepairForm">
+                <div class="modal-header">
+                    <h5 class="modal-title">需要维修</h5>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <label class="form-label">维修人</label>
+                    <input type="text" class="form-control" name="repair_person" required>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">{{ tb('common.cancel') }}</button>
+                    <button type="submit" class="btn btn-primary btn-sm">{{ tb('common.confirm') }}</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<div class="modal fade" id="galleryLightboxModal" tabindex="-1">
+    <div class="modal-dialog modal-dialog-centered modal-lg">
+        <div class="modal-content gallery-lightbox-content">
+            <div class="modal-header py-2">
+                <h5 class="modal-title">图片预览</h5>
+                <div class="d-flex align-items-center gap-2">
+                    <a href="#" class="btn btn-sm btn-outline-light" id="gallery-lightbox-fullscreen" target="_blank" rel="noopener noreferrer">{{ tb('common.original') }}</a>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+            </div>
+            <div class="modal-body p-2 text-center">
+                <img id="galleryLightboxImg" src="" alt="图册预览" class="gallery-lightbox-img">
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+(function () {
+    document.querySelectorAll('.modal').forEach(function (modal) {
+        if (modal.parentElement !== document.body) document.body.appendChild(modal);
+    });
+})();
+</script>
+
+<div id="gallery-delete-overlay" class="perm-confirm-overlay d-none">
+    <div class="perm-confirm-box">
+        <div class="perm-confirm-title">{{ t('dialog.smart_title') }}</div>
+        <div class="perm-confirm-text">{{ t('gallery.delete_confirm') }}</div>
+        <div class="perm-confirm-actions">
+            <button type="button" class="btn btn-sm perm-confirm-btn-no-gray" id="gallery-delete-no">{{ tb('dialog.no') }}</button>
+            <button type="button" class="btn btn-sm perm-confirm-btn-yes-green" id="gallery-delete-yes">{{ tb('dialog.ok') }}</button>
+        </div>
+    </div>
+</div>

@@ -1,0 +1,9 @@
+{% if not item.is_workflow_complete %}
+<form method="post"
+      action="{{ url_for('items.item_action', system_id=item.system_id, action='reset_status') }}"
+      class="d-inline action-form item-reset-form">
+    <input type="hidden" name="_full" value="{{ '1' if full_open else '0' }}">
+    <input type="hidden" name="_edit" value="{{ '1' if editing else '0' }}">
+    <button type="submit" class="btn btn-sm btn-outline-danger">{{ tb('action.reset_status') }}</button>
+</form>
+{% endif %}

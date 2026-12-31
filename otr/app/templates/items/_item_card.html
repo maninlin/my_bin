@@ -1,0 +1,97 @@
+<div class="item-card card mb-2 item-card-cat-{{ item.card_category }} {% if item.is_me_blue_card %}item-card-cat-me-blue{% endif %} {% if item.is_me_deal_pending_card %}item-card-cat-me-deal-pending{% endif %} item-owner-{{ item.owner_marker_category }} {% if item.owner_marker_split_gray %}item-owner-sold{% endif %}" id="item-{{ item.system_id }}"
+     data-system-id="{{ item.system_id }}"
+     data-gallery-count="{{ item.gallery_image_count }}"
+     data-base-status="{{ item.base_overall_status }}"
+     data-list-category="{{ item.list_category }}"
+     data-sort-jin="{{ item.jin_status_sort_key }}"
+     data-sort-me-color="{{ item.me_color_sort_key }}"
+     data-sort-me-status="{{ item.me_status_sort_key }}"
+     data-updated-at="{{ item.updated_at.isoformat() if item.updated_at else '' }}"
+     {% set join_date = item.purchased_at if item.purchased_at else (item.created_at.date() if item.created_at else none) %}
+     data-join-date="{{ join_date.isoformat() if join_date else '' }}"
+     {% set item_flow = {
+        'onway': item.is_onway,
+        'suspended': item.is_suspended,
+        'handling': item.handling_method or '',
+        'other': item.other_person or '',
+        'price': item.list_price,
+        'photo': item.is_me_photo or '',
+        'listed': item.is_listed or '',
+        'sold': item.is_sold or '',
+        'shipped': item.shipped_at is not none,
+        'deal': item.is_deal_closed or '',
+        'repair': item.repair_status or '',
+        'processed': item.is_fully_processed
+     } %}
+     data-flow="{{ item_flow|tojson|forceescape }}">
+    <div class="card-body{% if list_view|default('normal') == 'clear' %} py-1 px-2{% else %} py-3{% endif %}">
+        {% if list_view|default('normal') == 'clear' %}
+        <div class="item-clear-collapse-bar" role="button">
+            <button type="button" class="btn btn-sm btn-outline-secondary item-clear-collapse-btn">{{ tb('card.collapse') }}</button>
+        </div>
+        {% endif %}
+        <div id="summary-view-{{ item.system_id }}"{% if list_view|default('normal') == 'clear' %} class="item-clear-summary"{% endif %}>
+            {% if list_view|default('normal') == 'clear' %}
+            <div class="d-flex flex-wrap justify-content-between gap-2 align-items-start item-clear-line-row">
+                <div class="item-clear-line flex-grow-1">{{ item.clear_list_line }}</div>
+                {% if onway_page|default(false) %}
+                <div class="item-clear-onway-actions flex-shrink-0" onclick="event.stopPropagation()">
+                    {% include "items/_onway_delete_button.html" %}
+                </div>
+                {% endif %}
+            </div>
+            {% endif %}
+            <div class="item-clear-detail d-flex flex-wrap justify-content-between gap-2 align-items-start">
+                <div class="flex-grow-1">
+                    {% include "items/_summary_view.html" %}
+                </div>
+                <div class="d-flex flex-wrap gap-1 align-items-center item-row-actions">
+                    {% set editing = false %}{% set full_open = false %}
+                    {% if can_write %}
+                    <div class="d-flex flex-wrap gap-1 align-items-center item-row-primary">
+                        {% if item.is_deleted %}
+                        <form method="post"
+                              action="{{ url_for('items.item_action', system_id=item.system_id, action='restore_recycle') }}"
+                              class="d-inline action-form">
+                            <input type="hidden" name="_full" value="{{ '1' if full_open else '0' }}">
+                            <input type="hidden" name="_edit" value="{{ '1' if editing else '0' }}">
+                            <button type="submit" class="btn btn-sm btn-outline-primary">{{ tb('action.restore_recycle') }}</button>
+                        </form>
+                        {% else %}
+                        {% include "items/_action_buttons.html" %}
+                        {% if not item.is_onway %}
+                        {% include "items/_suspend_button.html" %}
+                        {% endif %}
+                        {% endif %}
+                    </div>
+                    {% if not item.is_deleted and not item.is_onway %}
+                    {% include "items/_reset_status_button.html" %}
+                    {% endif %}
+                    {% if not item.is_deleted %}
+                    <button type="button" class="btn btn-sm btn-outline-secondary item-row-edit" onclick="startEdit('{{ item.system_id }}')">{{ tb('card.edit') }}</button>
+                    {% endif %}
+                    {% else %}
+                    <button type="button" class="btn btn-sm btn-outline-secondary btn-toggle-gallery btn-gallery-closed"
+                            id="btn-gallery-{{ item.system_id }}"
+                            onclick="toggleGallery('{{ item.system_id }}')">{{ tb('gallery', count=item.gallery_image_count) }}</button>
+                    {% endif %}
+                    <button type="button" class="btn btn-sm btn-outline-secondary btn-toggle-full"
+                            id="btn-full-{{ item.system_id }}"
+                            onclick="toggleFull('{{ item.system_id }}')">{{ tb('card.expand_detail') }}</button>
+                </div>
+            </div>
+        </div>
+
+        {% if can_write %}
+        <div id="summary-edit-{{ item.system_id }}" class="d-none" data-lazy-part="edit"></div>
+        {% endif %}
+
+        <div id="full-{{ item.system_id }}" class="item-full-panel d-none mt-3 pt-3 border-top" data-lazy-part="full"></div>
+        {% if can_write %}
+        <div id="full-edit-{{ item.system_id }}" class="item-full-panel d-none mt-3 pt-3 border-top" data-lazy-part="full-edit"></div>
+        {% endif %}
+        <div id="gallery-{{ item.system_id }}" class="item-gallery-panel d-none mt-3 pt-3 border-top">
+            {% include "items/_gallery_panel.html" %}
+        </div>
+    </div>
+</div>

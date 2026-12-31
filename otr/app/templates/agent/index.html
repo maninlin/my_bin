@@ -1,0 +1,190 @@
+{% extends "base.html" %}
+
+{% block title %}Agent - {{ app_brand }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">Agent</h1>
+</div>
+
+<form method="post" action="{{ url_for('agent.agent_run') }}" class="card mb-4" id="agent-request-form">
+    <div class="card-body">
+        <label class="form-label" for="request_text">需求</label>
+        <textarea id="request_text" name="request_text" class="form-control mb-3" rows="4" required>{{ request_text }}</textarea>
+
+        <div class="row g-3 align-items-end">
+            <div class="col-md-4">
+                <label class="form-label">模型</label>
+                <div class="d-flex gap-3">
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="model" id="model-flash" value="flash"
+                               {% if (agent_result.model_choice if agent_result else default_model) != 'pro' %}checked{% endif %}>
+                        <label class="form-check-label" for="model-flash">Flash</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="model" id="model-pro" value="pro"
+                               {% if (agent_result.model_choice if agent_result else default_model) == 'pro' %}checked{% endif %}>
+                        <label class="form-check-label" for="model-pro">Pro</label>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4">
+                <label class="form-label">思考</label>
+                <div class="d-flex gap-3">
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="thinking" id="thinking-off" value="0"
+                               {% if not (agent_result.thinking if agent_result else default_thinking) %}checked{% endif %}>
+                        <label class="form-check-label" for="thinking-off">不思考</label>
+                    </div>
+                    <div class="form-check">
+                        <input class="form-check-input" type="radio" name="thinking" id="thinking-on" value="1"
+                               {% if (agent_result.thinking if agent_result else default_thinking) %}checked{% endif %}>
+                        <label class="form-check-label" for="thinking-on">思考</label>
+                    </div>
+                </div>
+            </div>
+            <div class="col-md-4 text-md-end">
+                <button type="submit" class="btn btn-primary" id="agent-submit-btn">{{ tb('agent.send') }}</button>
+            </div>
+        </div>
+    </div>
+</form>
+
+{% if show_items %}
+{% include "items/_agent_show_cards.html" %}
+{% endif %}
+
+{% if agent_result %}
+{% if not agent_result.ok %}
+<div class="alert alert-danger mb-4">{{ agent_result.error }}</div>
+{% endif %}
+
+{% if agent_result.readonly_result %}
+<div class="alert alert-secondary mb-3">
+    <strong>只读结果</strong>
+    <pre class="mb-0 mt-2 small">{{ agent_result.readonly_result }}</pre>
+</div>
+{% endif %}
+
+{% if agent_result.execute_result %}
+<div class="alert {% if agent_result.execute_ok %}alert-success{% else %}alert-danger{% endif %} mb-3">
+    <strong>执行结果</strong>
+    <pre class="mb-0 mt-2 small">{{ agent_result.execute_result }}</pre>
+</div>
+{% endif %}
+
+{% if agent_result.proposed_error %}
+<div class="alert alert-danger mb-3">{{ agent_result.proposed_error }}</div>
+{% endif %}
+
+{% if agent_result.ok and agent_result.proposed_commands %}
+<div class="agent-write-confirm mb-3">
+    <div class="agent-write-nl">
+        {% for line in agent_result.proposed_preview or [] %}
+        <div class="agent-write-nl-line">{{ line }}</div>
+        {% else %}
+        <div class="agent-write-nl-line">将执行 {{ agent_result.proposed_commands|length }} 条写指令</div>
+        {% endfor %}
+    </div>
+    {% if agent_result.proposed_warnings %}
+    <div class="alert alert-danger py-2 px-3 mt-2 mb-2">
+        {% for warn in agent_result.proposed_warnings %}
+        <div>{{ warn }}</div>
+        {% endfor %}
+    </div>
+    {% endif %}
+    <form method="post" action="{{ url_for('agent.agent_execute') }}" class="agent-write-form" id="agent-execute-form">
+        <input type="hidden" name="request_text" value="{{ agent_result.request_text or '' }}">
+        <input type="hidden" name="model_choice" value="{{ agent_result.model_choice or 'flash' }}">
+        {% if show_ids %}
+        <input type="hidden" name="keep_show_ids" value="{{ show_ids|join(' ') }}">
+        {% endif %}
+        <details class="agent-write-raw">
+            <summary>指令原文</summary>
+            <textarea name="command_text" class="form-control form-control-sm font-monospace"
+                      rows="{{ [agent_result.proposed_commands|length, 2]|max }}">{{ agent_result.proposed_text }}</textarea>
+        </details>
+        <div class="agent-write-actions">
+            <label class="agent-write-math" for="math-answer">{{ math_challenge }}</label>
+            <input type="text" class="form-control form-control-sm agent-write-math-input" id="math-answer"
+                   name="math_answer" inputmode="numeric" autocomplete="off" required>
+            <div class="form-check mb-0">
+                <input class="form-check-input" type="checkbox" value="1" id="confirm-exec" name="confirm" required>
+                <label class="form-check-label" for="confirm-exec">确认</label>
+            </div>
+            <button type="submit" class="btn btn-sm btn-danger" id="agent-execute-btn">{{ tb('agent.execute') }}</button>
+        </div>
+    </form>
+</div>
+{% endif %}
+
+{% if agent_result.ok and agent_result.reply_display %}
+<details class="card mb-4">
+    <summary class="card-header" style="cursor:pointer;">
+        Agent 回复
+        <span class="small text-muted ms-2">
+            {{ agent_result.model or '' }}
+            · {% if agent_result.thinking %}思考{% else %}不思考{% endif %}
+        </span>
+    </summary>
+    <div class="card-body">
+        <div class="agent-reply mb-0">{{ agent_result.reply_display }}</div>
+    </div>
+</details>
+{% endif %}
+
+{% if agent_result.trace %}
+<details class="card mb-4">
+    <summary class="card-header" style="cursor:pointer;">过程</summary>
+    <div class="card-body">
+        {% for step in agent_result.trace %}
+        <div class="agent-trace-step mb-3">
+            {% if step.kind == 'tool' %}
+            <div class="small fw-semibold text-primary">
+                工具 {{ step.meta.name if step.meta else 'run_command' }}
+                {% if step.meta and step.meta.arguments %}
+                <code class="ms-1">{{ step.meta.arguments }}</code>
+                {% endif %}
+            </div>
+            <pre class="agent-trace-pre mb-0">{{ step.text }}</pre>
+            {% elif step.meta and step.meta.part == 'thinking' %}
+            <div class="small fw-semibold text-secondary">思考</div>
+            <pre class="agent-trace-pre agent-trace-thinking mb-0">{{ step.text }}</pre>
+            {% else %}
+            <div class="small fw-semibold">模型</div>
+            <pre class="agent-trace-pre mb-0">{{ step.text }}</pre>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+</details>
+{% endif %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+window.ITEM_ACTION_NEXT = {{ (url_for('agent.agent_page', show=' '.join(show_ids)) if show_ids else url_for('agent.agent_page'))|tojson }};
+</script>
+{% include "items/_item_card_scripts.html" %}
+<script>
+(function () {
+    const form = document.getElementById('agent-request-form');
+    const btn = document.getElementById('agent-submit-btn');
+    if (form && btn) {
+        form.addEventListener('submit', function () {
+            btn.disabled = true;
+            btn.textContent = window.t('common.processing');
+        });
+    }
+    const execForm = document.getElementById('agent-execute-form');
+    const execBtn = document.getElementById('agent-execute-btn');
+    if (execForm && execBtn) {
+        execForm.addEventListener('submit', function () {
+            execBtn.disabled = true;
+            execBtn.textContent = window.t('common.processing');
+        });
+    }
+})();
+</script>
+{% endblock %}

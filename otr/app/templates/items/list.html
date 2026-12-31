@@ -1,0 +1,901 @@
+{% extends "base.html" %}
+
+{% block title %}{% if onway_page|default(false) %}路上{% else %}商品列表{% endif %} - {{ app_brand }}{% endblock %}
+
+{% block content %}
+{% if not onway_page|default(false) %}
+<div id="yellow-export-overlay" class="yellow-export-overlay d-none" aria-hidden="true">
+    <div class="yellow-export-box" role="dialog" aria-labelledby="yellow-export-title">
+        <div class="yellow-export-title" id="yellow-export-title">{{ t('export.title') }}</div>
+        <pre id="yellow-export-preview" class="yellow-export-preview"></pre>
+        <div class="yellow-export-actions">
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="yellow-export-close">{{ tb('dialog.close') }}</button>
+            <button type="button" class="btn btn-sm btn-primary" id="yellow-export-download" disabled>{{ tb('export.download') }}</button>
+        </div>
+    </div>
+</div>
+{% endif %}
+<div class="d-flex justify-content-between align-items-center mb-3 otr-list-header" {% if onway_page|default(false) %}data-onway="1"{% endif %} data-command-show="{{ '1' if command_show_mode else '0' }}" data-list-view="{{ list_view }}">
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+        <h1 class="otr-list-title">{{ '路上' if onway_page|default(false) else '商品列表' }}</h1>
+        <a class="otr-list-switch" href="{{ url_for('items.list_items' if onway_page|default(false) else 'items.list_onway') }}">{{ '商品列表' if onway_page|default(false) else '路上' }} <span aria-hidden="true">→</span></a>
+    </div>
+    <div class="d-flex flex-wrap gap-2 align-items-center">
+        <button type="button" class="btn btn-outline-primary{% if list_view == 'observe' %} d-none{% endif %}" id="btn-scroll-past-me-list">{{ tb('list.scroll_down') }}</button>
+    </div>
+</div>
+
+{% if can_write %}
+<div id="command-panel" class="card mb-3 {% if not show_command_panel %}d-none{% endif %}">
+    <div class="card-body">
+        <form method="post" action="{{ url_for('items.run_command') }}" class="action-form">
+            <div class="d-flex flex-wrap gap-2 align-items-end">
+                <div class="flex-grow-1" style="min-width: 18rem;">
+                    <label class="form-label mb-1">指令</label>
+                    <textarea name="command_text" class="form-control font-monospace" rows="2">{{ pending_command }}</textarea>
+                </div>
+                <div style="min-width: 10rem;">
+                    <input type="hidden" name="step" value="prepare">
+                    <button type="submit" class="btn btn-danger">{{ tb('cmd.run') }}</button>
+                </div>
+            </div>
+            {% if command_preview %}
+            <div class="alert alert-warning py-2 px-3 mt-3 mb-0">
+                <strong>指令功能预览：</strong>{{ command_preview }}
+            </div>
+            {% endif %}
+            {% if command_warnings %}
+            <div class="alert alert-danger py-2 px-3 mt-3 mb-0">
+                <strong>请注意：</strong>
+                {% for warn in command_warnings %}
+                <div>{{ warn }}</div>
+                {% endfor %}
+            </div>
+            {% endif %}
+            {% if command_result %}
+            <div class="alert {% if command_result_ok %}alert-success{% else %}alert-danger{% endif %} py-2 px-3 mt-3 mb-0">
+                <strong>执行结果：</strong>
+                <pre class="mb-0 mt-2 small command-result-pre">{{ command_result }}</pre>
+            </div>
+            {% endif %}
+            {% if command_challenge %}
+            <div class="mt-3 border rounded p-3 bg-light">
+                <div class="fw-semibold mb-2">安全验证</div>
+                <div class="mb-2">请先计算：<code>{{ command_challenge }}</code></div>
+                <div class="row g-2">
+                    <div class="col-md-4">
+                        <input type="text" name="challenge_answer" class="form-control" placeholder="">
+                    </div>
+                    <div class="col-md-8">
+                        <input type="text" name="phrase_text" class="form-control"
+                               placeholder="{{ command_phrase }}">
+                    </div>
+                </div>
+                <div class="d-flex gap-2 mt-2">
+                    <button type="submit" class="btn btn-outline-secondary btn-sm"
+                            onclick="this.form.step.value='unlock'">{{ tb('cmd.unlock') }}</button>
+                    {% if command_unlock_ready %}
+                    <button type="submit" class="btn btn-danger btn-sm"
+                            onclick="this.form.step.value='confirm'">{{ confirm_execute_text }}</button>
+                    {% endif %}
+                </div>
+            </div>
+            {% endif %}
+        </form>
+    </div>
+</div>
+{% endif %}
+
+{% if command_show_mode %}
+<div class="alert alert-info py-2 px-3 mb-3">
+    <strong>指令展示 /show</strong>
+    · 共 {{ items|length }} 件
+    {% if command_show_ids %}
+    · 编号 {{ command_show_ids|join(' ') }}
+    {% endif %}
+    {% if can_write %}
+    <a class="ms-2 small" href="{{ url_for('items.list_items', cmd='1') }}">恢复完整列表</a>
+    {% else %}
+    <a class="ms-2 small" href="{{ url_for('items.list_items') }}">恢复完整列表</a>
+    {% endif %}
+</div>
+{% endif %}
+
+<form method="get" class="list-filter-bar card mb-3 {% if command_show_mode %}opacity-50{% endif %}" id="list-filter-form">
+    <div class="card-body py-2 px-3 otr-filter-layout">
+        <input type="hidden" name="view" value="{{ list_view }}">
+        {% if can_write %}
+        <div id="item-new-wrapper" class="otr-filter-new {% if not show_new_form %}d-none{% endif %}" data-always-show-new="1">
+            <button type="button" class="new-item-toggle" id="new-item-toggle" aria-expanded="false" aria-controls="new-item-body">
+                <span class="new-item-toggle-label">{{ tb('new.toggle_open') }}</span>
+                <span class="new-item-toggle-arrow" aria-hidden="true">▾</span>
+            </button>
+        </div>
+        {% endif %}
+        <div class="d-flex align-items-center gap-2 otr-filter-sort dropdown">
+            <input type="hidden" id="otr-list-sort" name="sort" value="{{ active_sort }}">
+            <button type="button"
+                    class="form-select form-select-sm list-sort-select list-filter-toggle"
+                    id="otr-list-sort-toggle"
+                    data-bs-toggle="dropdown"
+                    data-bs-popper-config='{"strategy":"fixed"}'
+                    aria-expanded="false"
+                    aria-label="排序方式">
+                <span id="otr-list-sort-summary">{{ list_sort_options.get(active_sort, '默认排序') }}</span>
+            </button>
+            <div class="dropdown-menu list-filter-menu list-sort-menu" role="listbox" aria-label="排序方式">
+                {% for key, label in list_sort_options.items() %}
+                <button type="button"
+                        class="list-sort-option"
+                        data-sort="{{ key }}"
+                        role="option"
+                        aria-selected="{{ 'true' if key == active_sort else 'false' }}">{{ label }}</button>
+                {% endfor %}
+            </div>
+        </div>
+        <div class="d-flex align-items-center gap-2 otr-filter-view dropdown">
+            <button type="button"
+                    class="form-select form-select-sm list-filter-toggle"
+                    id="otr-list-view-toggle"
+                    data-bs-toggle="dropdown"
+                    data-bs-popper-config='{"strategy":"fixed"}'
+                    aria-expanded="false"
+                    aria-label="列表视图">
+                <span id="otr-list-view-summary">
+                    <span class="otr-view-label-full">{{ list_view_options.get(list_view, '普通模式') }}</span>
+                    <span class="otr-view-label-short">{{ {'normal': '普通', 'observe': '观察', 'clear': '清楚'}.get(list_view, '普通') }}</span>
+                </span>
+            </button>
+            <div class="dropdown-menu list-filter-menu list-sort-menu" role="listbox" aria-label="列表视图">
+                {% for key, label in list_view_options.items() %}
+                <a class="list-view-option"
+                   href="#"
+                   data-view="{{ key }}"
+                   role="option"
+                   aria-selected="{{ 'true' if key == list_view else 'false' }}">{{ label }}</a>
+                {% endfor %}
+            </div>
+        </div>
+        {% if not onway_page|default(false) %}
+        <div class="d-flex align-items-center gap-2 otr-filter-options dropdown">
+            <span class="otr-filter-label" id="otr-list-filter-label">筛选</span>
+            <button type="button"
+                    class="form-select form-select-sm list-filter-toggle"
+                    id="otr-list-filter-toggle"
+                    data-bs-toggle="dropdown"
+                    data-bs-auto-close="outside"
+                    data-bs-popper-config='{"strategy":"fixed"}'
+                    aria-expanded="false"
+                    aria-labelledby="otr-list-filter-label otr-list-filter-toggle">
+                <span id="otr-list-filter-summary">
+                    {%- if active_filters|length == 0 or active_filters|length == list_filter_options|length -%}
+                    全部
+                    {%- elif active_filters|length == 1 -%}
+                    {{ list_filter_options.get(active_filters[0], '已选 1 项') }}
+                    {%- else -%}
+                    已选 {{ active_filters|length }} 项
+                    {%- endif -%}
+                </span>
+            </button>
+            <div class="dropdown-menu list-filter-menu" role="group" aria-labelledby="otr-list-filter-label">
+                {% for key, label in list_filter_options.items() %}
+                <label class="list-filter-option mb-0">
+                    <input type="checkbox" class="form-check-input me-1" name="f_{{ key }}" value="1"
+                           {% if key in active_filters %}checked{% endif %}>
+                    <span class="list-filter-swatch list-filter-swatch-{{ key }}"></span>
+                    {{ label }}
+                </label>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
+        <div class="d-flex flex-wrap align-items-center gap-2 otr-filter-search">
+            <input type="hidden" name="q" value="{{ search_query }}">
+            {% if not onway_page|default(false) %}
+            <button type="button" class="btn btn-sm btn-outline-primary" id="yellow-export-fab">{{ tb('list.export_yellow') }}</button>
+            {% endif %}
+            {% if search_query %}
+            <button type="button" class="btn btn-sm btn-outline-secondary" id="clear-search-btn">{{ tb('common.clear') }}</button>
+            {% endif %}
+        </div>
+    </div>
+</form>
+
+{% if can_write %}
+{% include "items/_new_item_inline.html" %}
+{% endif %}
+
+{% if pagination is defined and pagination.enabled and not command_show_mode %}
+<nav class="list-pagination mb-3" aria-label="翻页">
+    <div class="list-pagination-inner">
+        {% if pagination.has_prev %}
+        <a class="btn btn-sm btn-outline-secondary" href="{{ pagination.prev_url }}">{{ tb('common.prev_page') }}</a>
+        {% else %}
+        <button type="button" class="btn btn-sm btn-outline-secondary" disabled>{{ tb('common.prev_page') }}</button>
+        {% endif %}
+        <span class="list-pagination-meta">
+            第 {{ pagination.page }} / {{ pagination.total_pages }} 页
+            · {{ pagination.start_index }}–{{ pagination.end_index }} / {{ pagination.total }}
+        </span>
+        {% if pagination.has_next %}
+        <a class="btn btn-sm btn-outline-secondary" href="{{ pagination.next_url }}">{{ tb('common.next_page') }}</a>
+        {% else %}
+        <button type="button" class="btn btn-sm btn-outline-secondary" disabled>{{ tb('common.next_page') }}</button>
+        {% endif %}
+    </div>
+</nav>
+{% endif %}
+
+{% if items or search_progressive %}
+{% if list_view == 'observe' %}
+<div id="observe-list" class="observe-list item-list"{% if onway_page|default(false) %} data-onway="1"{% endif %}
+     data-chunk-offset="{{ list_chunk_offset|default(items|length) }}"
+     data-chunk-deferred="{{ list_deferred|default(0) }}"
+     data-search-cursor="{{ search_cursor|default(0) }}"
+     data-search-found="{{ items|length }}">
+    {% for row in observe_rows %}
+    {% include "observe/_row.html" %}
+    {% endfor %}
+</div>
+{% else %}
+<div class="item-list{% if list_view == 'clear' %} item-list-clear-mode{% endif %}"{% if onway_page|default(false) %} data-onway="1"{% endif %}
+     data-chunk-offset="{{ list_chunk_offset|default(items|length) }}"
+     data-chunk-deferred="{{ list_deferred|default(0) }}"
+     data-search-cursor="{{ search_cursor|default(0) }}"
+     data-search-found="{{ items|length }}">
+    {% for item in items %}
+    {% include "items/_item_card.html" %}
+    {% endfor %}
+</div>
+{% endif %}
+{% if search_progressive %}
+<div id="otr-search-more" class="text-center text-muted py-3">譬如说稍等…</div>
+{% elif list_deferred|default(0) %}
+<div id="otr-list-more" class="text-center text-muted py-3">譬如说稍等…</div>
+{% endif %}
+{% else %}
+<div class="text-center text-muted py-4" id="otr-list-empty">
+    <p>{% if command_show_mode %}比较没什么了{% elif search_query %}比较没有了{% elif active_filters %}比较没有了{% elif onway_page|default(false) %}暂无路上商品{% else %}暂无商品{% endif %}</p>
+</div>
+{% endif %}
+{% include "observe/_edit_overlay.html" %}
+
+<nav class="list-pagination mt-3 mb-2 d-none" id="otr-search-pagination" aria-label="翻页"></nav>
+{% if pagination is defined and pagination.enabled and not command_show_mode and items and not search_progressive %}
+<nav class="list-pagination mt-3 mb-2" aria-label="翻页">
+    <div class="list-pagination-inner">
+        {% if pagination.has_prev %}
+        <a class="btn btn-sm btn-outline-secondary" href="{{ pagination.prev_url }}">{{ tb('common.prev_page') }}</a>
+        {% else %}
+        <button type="button" class="btn btn-sm btn-outline-secondary" disabled>{{ tb('common.prev_page') }}</button>
+        {% endif %}
+        <span class="list-pagination-meta">
+            第 {{ pagination.page }} / {{ pagination.total_pages }} 页
+            · {{ pagination.start_index }}–{{ pagination.end_index }} / {{ pagination.total }}
+        </span>
+        {% if pagination.has_next %}
+        <a class="btn btn-sm btn-outline-secondary" href="{{ pagination.next_url }}">{{ tb('common.next_page') }}</a>
+        {% else %}
+        <button type="button" class="btn btn-sm btn-outline-secondary" disabled>{{ tb('common.next_page') }}</button>
+        {% endif %}
+    </div>
+</nav>
+{% endif %}
+
+{% include "items/_item_action_modals.html" %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+{% if onway_page|default(false) %}
+window.ONWAY_PAGE = true;
+window.ITEM_ACTION_NEXT = (window.APP_ROOT || '') + '/onway' + window.location.search;
+{% endif %}
+window.LIST_CHUNK_OFFSET = {{ list_chunk_offset|default(items|length) }};
+window.LIST_CHUNK_DEFERRED = {{ list_deferred|default(0) }};
+window.SEARCH_PROGRESSIVE = {{ 'true' if search_progressive else 'false' }};
+window.SEARCH_CURSOR = {{ search_cursor|default(0) }};
+window.SEARCH_FOUND = {{ items|length }};
+</script>
+<script>
+window.OTR_RESTORED_LIST = window.otrCacheRestoreList ? window.otrCacheRestoreList() : null;
+(function () {
+    const root = document.querySelector('.item-list');
+    if (!root || !window.OTR_RESTORED_LIST) return;
+    const deferred = parseInt(root.dataset.chunkDeferred || '0', 10) || 0;
+    if (!deferred) document.getElementById('otr-list-more')?.remove();
+})();
+</script>
+{% include "items/_item_card_scripts.html" %}
+{% include "observe/_list_scripts.html" %}
+<script>
+(function () {
+    window.otrInitListChunkLoader = function () {
+        const gen = window.OTR_LIST_GEN || 0;
+        const root = document.querySelector('.item-list');
+        const more = document.getElementById('otr-list-more');
+        if (!root) return;
+
+        let offset = parseInt(root.dataset.chunkOffset || window.LIST_CHUNK_OFFSET || '0', 10) || 0;
+        let done = !(parseInt(root.dataset.chunkDeferred || window.LIST_CHUNK_DEFERRED || '0', 10) > 0);
+        let loading = null;
+
+        function stale() {
+            return gen !== (window.OTR_LIST_GEN || 0) || !root.isConnected;
+        }
+
+        function chunkUrl(limit) {
+            const params = new URLSearchParams(window.location.search);
+            params.set('offset', String(offset));
+            params.set('limit', String(limit));
+            if (window.ONWAY_PAGE) params.set('onway', '1');
+            return (window.APP_ROOT || '') + '/list-chunk?' + params.toString();
+        }
+
+        function appendHtml(html) {
+            if (stale()) return;
+            const wrap = document.createElement('div');
+            wrap.innerHTML = html || '';
+            Array.from(wrap.children).forEach(function (el) {
+                const sid = el.dataset.systemId;
+                if (sid && root.querySelector('[data-system-id="' + sid + '"]')) return;
+                root.appendChild(el);
+                window.otrCacheRememberCard?.(el);
+            });
+            window.otrSyncLoadedCards?.();
+            window.otrCacheRememberList?.();
+        }
+
+        async function loadChunk(limit) {
+            if (stale() || done) return;
+            if (loading) return loading;
+            if (more) more.textContent = '譬如说稍等…';
+            loading = fetch(chunkUrl(limit || 16), {
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            }).then(function (res) {
+                return res.json().then(function (data) {
+                    if (stale()) return;
+                    if (!res.ok || !data.ok) throw new Error((data && data.error) || '加载失败');
+                    appendHtml(data.html);
+                    offset = data.next_offset || offset;
+                    done = !!data.done;
+                    root.dataset.chunkOffset = String(offset);
+                    root.dataset.chunkDeferred = done ? '0' : String(Math.max(0, (data.page_count || 0) - offset));
+                    window.otrCacheRememberList?.({
+                        offset: offset,
+                        deferred: done ? 0 : Math.max(0, (data.page_count || 0) - offset),
+                    });
+                    if (done) {
+                        more?.remove();
+                    } else if (more) {
+                        more.textContent = '譬如说稍等…';
+                    }
+                });
+            }).catch(function (err) {
+                if (!stale() && more) more.textContent = err.message || '譬如说再试试…？';
+                throw err;
+            }).finally(function () {
+                loading = null;
+            });
+            return loading;
+        }
+
+        window.otrEnsureListFilled = async function () {
+            while (!done && !stale()) {
+                const before = offset;
+                try {
+                    await loadChunk(100);
+                } catch (err) {
+                    break;
+                }
+                if (!done && offset === before) break;
+            }
+        };
+
+        async function fillPageGradually() {
+            while (!done && !stale()) {
+                const before = offset;
+                try {
+                    await loadChunk(16);
+                } catch (err) {
+                    break;
+                }
+                if (!done && offset === before) break;
+            }
+        }
+
+        if (!done) {
+            fillPageGradually();
+        }
+    };
+
+    window.otrInitListChunkLoader();
+})();
+</script>
+{% if search_progressive %}
+<script>
+(function () {
+    const gen = window.OTR_LIST_GEN || 0;
+    const root = document.querySelector('.item-list');
+    const more = document.getElementById('otr-search-more');
+    const pager = document.getElementById('otr-search-pagination');
+    if (!root) return;
+
+    function stale() {
+        return gen !== (window.OTR_LIST_GEN || 0) || !root.isConnected;
+    }
+
+    let cursor = parseInt(root.dataset.searchCursor || window.SEARCH_CURSOR || '0', 10) || 0;
+    let found = parseInt(root.dataset.searchFound || window.SEARCH_FOUND || '0', 10) || 0;
+    let scanDone = false;
+    let filling = null;
+
+    function searchUrl(countOnly) {
+        const params = new URLSearchParams(window.location.search);
+        params.set('cursor', String(cursor));
+        params.set('found', String(found));
+        params.delete('page');
+        if (countOnly) params.set('count', '1');
+        else params.delete('count');
+        if (window.ONWAY_PAGE) params.set('onway', '1');
+        return (window.APP_ROOT || '') + '/search-more?' + params.toString();
+    }
+
+    function appendHtml(html) {
+        if (stale()) return;
+        const wrap = document.createElement('div');
+        wrap.innerHTML = html || '';
+        Array.from(wrap.children).forEach(function (el) {
+            const sid = el.dataset.systemId;
+            if (sid && root.querySelector('[data-system-id="' + sid + '"]')) return;
+            root.appendChild(el);
+            window.otrCacheRememberCard?.(el);
+        });
+        window.otrSyncLoadedCards?.();
+        window.otrCacheRememberList?.();
+    }
+
+    function showEmpty() {
+        if (stale() || found > 0) return;
+        const empty = document.createElement('div');
+        empty.className = 'text-center text-muted py-4';
+        empty.id = 'otr-list-empty';
+        empty.innerHTML = '<p>比较没有了</p>';
+        root.after(empty);
+        root.remove();
+    }
+
+    function showPager(total, hasNext) {
+        if (!pager || total <= 0) return;
+        const end = Math.min(found, total);
+        const pages = Math.max(1, Math.ceil(total / 100));
+        const params = new URLSearchParams(window.location.search);
+        params.set('page', '2');
+        const next = window.location.pathname + '?' + params.toString();
+        pager.classList.remove('d-none');
+        pager.innerHTML = '<div class="list-pagination-inner">'
+            + '<button type="button" class="btn btn-sm btn-outline-secondary" disabled>上一页</button>'
+            + '<span class="list-pagination-meta">第 1 / ' + pages + ' 页 · 1–' + end + ' / ' + total + '</span>'
+            + (hasNext
+                ? '<a class="btn btn-sm btn-outline-secondary" href="' + next + '">下一页</a>'
+                : '<button type="button" class="btn btn-sm btn-outline-secondary" disabled>下一页</button>')
+            + '</div>';
+    }
+
+    async function fetchMore(countOnly) {
+        const res = await fetch(searchUrl(countOnly), {
+            credentials: 'same-origin',
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        });
+        const data = await res.json().catch(function () { return { ok: false, error: '搜索失败' }; });
+        if (!res.ok || !data.ok) throw new Error((data && data.error) || '搜索失败');
+        return data;
+    }
+
+    async function continueSearch() {
+        if (filling) return filling;
+        filling = (async function () {
+            try {
+                while (!scanDone && found < 100) {
+                    if (stale()) return;
+                    if (more) more.textContent = '譬如说稍等…';
+                    const data = await fetchMore(false);
+                    if (stale()) return;
+                    if (data.html) appendHtml(data.html);
+                    cursor = data.cursor || cursor;
+                    found = data.found || found;
+                    root.dataset.searchCursor = String(cursor);
+                    root.dataset.searchFound = String(found);
+                    scanDone = !!data.scan_done || (!!data.done && data.total != null);
+                    if (data.done && !data.scan_done && found >= 100) break;
+                    if (data.done && data.scan_done) break;
+                }
+                let total = found;
+                let hasNext = false;
+                if (!scanDone) {
+                    if (more) more.textContent = '譬如说稍等…';
+                    const counted = await fetchMore(true);
+                    total = counted.total || found;
+                    hasNext = !!counted.has_next;
+                    scanDone = true;
+                } else {
+                    hasNext = found >= 100;
+                    total = found;
+                }
+                more?.remove();
+                window.otrCacheRememberList?.({
+                    searchCursor: cursor,
+                    searchFound: found,
+                    searchDone: true,
+                    searchTotal: total,
+                    searchHasNext: hasNext || total > found,
+                });
+                if (!found) showEmpty();
+                else showPager(total, hasNext || total > found);
+            } catch (err) {
+                if (more) more.textContent = err.message || '很可惜了，有一些失败，需要重试';
+            } finally {
+                filling = null;
+            }
+        })();
+        return filling;
+    }
+
+    const previousFill = window.otrEnsureListFilled;
+    window.otrEnsureListFilled = async function () {
+        await continueSearch();
+        if (typeof previousFill === 'function') await previousFill();
+    };
+
+    const restored = window.OTR_RESTORED_LIST;
+    if (restored && restored.searchDone) {
+        more?.remove();
+        if (!found) showEmpty();
+        else showPager(restored.searchTotal || found, !!restored.searchHasNext);
+    } else {
+        continueSearch();
+    }
+})();
+</script>
+{% endif %}
+<script>
+(function () {
+    // 导出黄色：先预览，再下载
+    (function () {
+        const fab = document.getElementById('yellow-export-fab');
+        const overlay = document.getElementById('yellow-export-overlay');
+        const preview = document.getElementById('yellow-export-preview');
+        const closeBtn = document.getElementById('yellow-export-close');
+        const downloadBtn = document.getElementById('yellow-export-download');
+        if (!fab || !overlay || !preview || !downloadBtn) return;
+
+        let pendingContent = '';
+        let pendingFilename = 'yellow.txt';
+
+        function closeOverlay() {
+            overlay.classList.add('d-none');
+            overlay.setAttribute('aria-hidden', 'true');
+        }
+
+        function openOverlay() {
+            overlay.classList.remove('d-none');
+            overlay.setAttribute('aria-hidden', 'false');
+        }
+
+        fab.addEventListener('click', async function () {
+            preview.textContent = window.t('common.loading');
+            downloadBtn.disabled = true;
+            pendingContent = '';
+            openOverlay();
+            try {
+                const res = await fetch((window.APP_ROOT || '') + '/export/yellow?preview=1', {
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                const data = await res.json();
+                if (!res.ok || !data.ok) throw new Error((data && data.error) || window.t('export.load_failed'));
+                pendingContent = data.content || '';
+                pendingFilename = data.filename || 'yellow.txt';
+                preview.textContent = pendingContent.trim() ? pendingContent : window.t('export.empty');
+                downloadBtn.disabled = !pendingContent.trim();
+            } catch (err) {
+                preview.textContent = err.message || window.t('export.load_failed');
+                downloadBtn.disabled = true;
+            }
+        });
+
+        downloadBtn.addEventListener('click', function () {
+            if (!pendingContent.trim()) return;
+            const blob = new Blob([pendingContent], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = pendingFilename;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            URL.revokeObjectURL(url);
+        });
+
+        closeBtn?.addEventListener('click', closeOverlay);
+        overlay.addEventListener('click', function (e) {
+            if (e.target === overlay) closeOverlay();
+        });
+        document.addEventListener('keydown', function (e) {
+            if (e.key === 'Escape' && !overlay.classList.contains('d-none')) closeOverlay();
+        });
+    })();
+
+    // 模式切换：下拉选择普通 / 快捷观察 / 特别清楚，并保留当前筛选和排序
+    (function () {
+        const options = document.querySelectorAll('.list-view-option');
+        if (!options.length) return;
+        const VIEW_LABELS = {
+            normal: { full: '普通模式', short: '普通' },
+            observe: { full: '快捷观察模式', short: '观察' },
+            clear: { full: '特别清楚模式', short: '清楚' },
+        };
+        const header = document.querySelector('.otr-list-header');
+        let switching = 0;
+
+        function currentView() {
+            return new URLSearchParams(window.location.search).get('view') || 'normal';
+        }
+
+        function viewUrl(view) {
+            const params = new URLSearchParams(window.location.search);
+            if (view === 'normal') params.delete('view');
+            else params.set('view', view);
+            params.delete('page');
+            const basePath = (window.APP_ROOT || '') + (window.ONWAY_PAGE ? '/onway' : '/');
+            const qs = params.toString();
+            return basePath + (qs ? '?' + qs : '');
+        }
+
+        function syncOptionHrefs() {
+            options.forEach(function (option) {
+                option.setAttribute('href', viewUrl(option.dataset.view || 'normal'));
+            });
+        }
+
+        function syncViewChrome(view) {
+            const labels = VIEW_LABELS[view] || VIEW_LABELS.normal;
+            const full = document.querySelector('#otr-list-view-summary .otr-view-label-full');
+            const short = document.querySelector('#otr-list-view-summary .otr-view-label-short');
+            if (full) full.textContent = labels.full;
+            if (short) short.textContent = labels.short;
+            options.forEach(function (option) {
+                option.setAttribute('aria-selected', option.dataset.view === view ? 'true' : 'false');
+            });
+            const hidden = document.querySelector('#list-filter-form input[name="view"]');
+            if (hidden) hidden.value = view;
+            if (header) header.dataset.listView = view;
+            document.getElementById('btn-scroll-past-me-list')?.classList.toggle('d-none', view === 'observe');
+            const search = document.getElementById('pwcn-search');
+            if (search) {
+                search.querySelectorAll('input[type="hidden"][name="view"]').forEach(function (inp) {
+                    inp.remove();
+                });
+                if (view !== 'normal') {
+                    const inp = document.createElement('input');
+                    inp.type = 'hidden';
+                    inp.name = 'view';
+                    inp.value = view;
+                    search.appendChild(inp);
+                }
+            }
+            window.otrSyncObserveActionNext?.();
+            syncOptionHrefs();
+        }
+
+        function ensureListRoot(view, sample) {
+            let root = document.querySelector('.item-list');
+            const empty = document.getElementById('otr-list-empty');
+            if (!root) {
+                root = document.createElement('div');
+                const anchor = empty || document.getElementById('otr-search-pagination') || document.getElementById('otr-list-more');
+                if (anchor) anchor.before(root);
+                else document.getElementById('pwcn-main')?.appendChild(root);
+            }
+            empty?.remove();
+            if (view === 'observe') {
+                root.id = 'observe-list';
+                root.className = 'observe-list item-list';
+            } else {
+                root.removeAttribute('id');
+                root.className = 'item-list' + (view === 'clear' ? ' item-list-clear-mode' : '');
+            }
+            if (window.ONWAY_PAGE) root.dataset.onway = '1';
+            if (sample) {
+                ['chunkOffset', 'chunkDeferred', 'searchCursor', 'searchFound'].forEach(function (key) {
+                    if (sample.dataset[key] != null) root.dataset[key] = sample.dataset[key];
+                });
+            }
+            return root;
+        }
+
+        function ensureMore(deferred) {
+            document.getElementById('otr-search-more')?.remove();
+            let more = document.getElementById('otr-list-more');
+            if (!deferred) {
+                more?.remove();
+                return;
+            }
+            if (!more) {
+                more = document.createElement('div');
+                more.id = 'otr-list-more';
+                more.className = 'text-center text-muted py-3';
+                more.textContent = '譬如说稍等…';
+                const root = document.querySelector('.item-list');
+                root?.after(more);
+            }
+        }
+
+        function fillFromHtml(root, html) {
+            root.innerHTML = html || '';
+            window.otrSyncLoadedCards?.();
+            window.otrCacheRememberVisibleCards?.();
+        }
+
+        async function fetchChunk(view, offset, limit) {
+            const params = new URLSearchParams(window.location.search);
+            if (view === 'normal') params.delete('view');
+            else params.set('view', view);
+            params.set('offset', String(offset));
+            params.set('limit', String(limit));
+            if (window.ONWAY_PAGE) params.set('onway', '1');
+            const res = await fetch((window.APP_ROOT || '') + '/list-chunk?' + params.toString(), {
+                credentials: 'same-origin',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+            });
+            const data = await res.json().catch(function () { return { ok: false, error: '加载失败' }; });
+            if (!res.ok || !data.ok) throw new Error((data && data.error) || '加载失败');
+            return data;
+        }
+
+        async function switchView(view, push) {
+            view = VIEW_LABELS[view] ? view : 'normal';
+            if (header && header.dataset.commandShow === '1') {
+                window.location.href = viewUrl(view);
+                return;
+            }
+            if (view === currentView() && document.querySelector('.item-list, #otr-list-empty')) {
+                syncViewChrome(view);
+                return;
+            }
+            const ticket = ++switching;
+            const previous = document.querySelector('.item-list');
+            window.otrLoadbarBegin?.();
+            window.OTR_LIST_GEN = (window.OTR_LIST_GEN || 0) + 1;
+            window.SEARCH_PROGRESSIVE = false;
+            const nextUrl = viewUrl(view);
+            if (push) history.pushState({ otrListView: view }, '', nextUrl);
+            syncViewChrome(view);
+            const toggle = document.getElementById('otr-list-view-toggle');
+            if (toggle && window.bootstrap && bootstrap.Dropdown) {
+                bootstrap.Dropdown.getInstance(toggle)?.hide();
+            }
+            try {
+                const firstLimit = 8;
+                const previewRoot = ensureListRoot(view, previous);
+                previewRoot.innerHTML = '';
+                window.otrLoadbarProgress?.(58);
+                const data = await fetchChunk(view, 0, firstLimit);
+                if (ticket !== switching) return;
+                window.otrLoadbarProgress?.(82);
+                if (!data.html && !(data.page_count > 0)) {
+                    previewRoot.remove();
+                    document.getElementById('otr-list-more')?.remove();
+                    document.getElementById('otr-search-more')?.remove();
+                    if (!document.getElementById('otr-list-empty')) {
+                        const empty = document.createElement('div');
+                        empty.className = 'text-center text-muted py-4';
+                        empty.id = 'otr-list-empty';
+                        empty.innerHTML = '<p>比较没有了</p>';
+                        const anchor = document.getElementById('otr-search-pagination')
+                            || document.querySelector('.list-pagination')
+                            || document.getElementById('observe-edit-overlay');
+                        if (anchor) anchor.before(empty);
+                        else document.getElementById('pwcn-main')?.appendChild(empty);
+                    }
+                } else {
+                    const root = ensureListRoot(view, previous);
+                    fillFromHtml(root, data.html);
+                    const offset = data.next_offset || 0;
+                    const deferred = data.done ? 0 : Math.max(0, (data.page_count || 0) - offset);
+                    root.dataset.chunkOffset = String(offset);
+                    root.dataset.chunkDeferred = String(deferred);
+                    root.dataset.searchFound = String(root.querySelectorAll(':scope > .item-card, :scope > .observe-row-wrap').length);
+                    window.LIST_CHUNK_OFFSET = offset;
+                    window.LIST_CHUNK_DEFERRED = deferred;
+                    ensureMore(deferred);
+                    window.otrInitListChunkLoader?.();
+                }
+                window.otrLoadbarFinish?.();
+            } catch (err) {
+                if (ticket !== switching) return;
+                window.location.href = nextUrl;
+            }
+        }
+
+        syncOptionHrefs();
+        document.addEventListener('click', function (event) {
+            const option = event.target.closest && event.target.closest('.list-view-option');
+            if (!option) return;
+            if (event.defaultPrevented || event.button !== 0) return;
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            switchView(option.dataset.view || 'normal', true);
+        }, true);
+        window.addEventListener('popstate', function () {
+            if (!document.getElementById('otr-list-view-toggle')) return;
+            switchView(currentView(), false);
+        });
+    })();
+
+    // 特别清楚模式：未展开点摘要行展开；展开后点收起条空白处收起
+    (function () {
+        document.addEventListener('click', function (e) {
+            const list = document.querySelector('.item-list-clear-mode');
+            if (!list) return;
+            const card = e.target.closest('.item-card');
+            if (!card || !list.contains(card)) return;
+            const sid = card.dataset.systemId;
+            if (!sid || typeof toggleFull !== 'function') return;
+
+            const collapseBar = e.target.closest('.item-clear-collapse-bar');
+            if (collapseBar) {
+                if (e.target.closest('button') && !e.target.closest('.item-clear-collapse-btn')) {
+                    return;
+                }
+                if (card.classList.contains('item-card-open')) {
+                    toggleFull(sid);
+                }
+                return;
+            }
+
+            if (card.classList.contains('item-card-open')) return;
+            if (e.target.closest('button, a, input, select, textarea, label, form, .item-row-actions, .item-full-panel, .item-gallery-panel')) {
+                return;
+            }
+            toggleFull(sid);
+        });
+    })();
+
+    const btn = document.getElementById('btn-scroll-past-me-list');
+    if (!btn) return;
+    btn.addEventListener('click', async function () {
+        if (typeof window.otrEnsureListFilled === 'function') {
+            await window.otrEnsureListFilled();
+        }
+        const cards = Array.from(document.querySelectorAll('.item-list .item-card'));
+        if (!cards.length) return;
+
+        let lastLinList = null;
+        for (const card of cards) {
+            if ((card.dataset.baseStatus || '') === '待由我上架') {
+                lastLinList = card;
+            }
+        }
+
+        let target = null;
+        if (lastLinList) {
+            let next = lastLinList.nextElementSibling;
+            while (next && !next.classList.contains('item-card')) {
+                next = next.nextElementSibling;
+            }
+            target = next || lastLinList;
+        } else {
+            target = cards[0];
+        }
+
+        if (!target) return;
+        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        target.classList.add('item-card-scroll-flash');
+        setTimeout(function () {
+            target.classList.remove('item-card-scroll-flash');
+        }, 1200);
+    });
+})();
+</script>
+{% endblock %}

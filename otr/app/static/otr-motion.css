@@ -1,0 +1,409 @@
+/* OTR motion: short feedback for buttons, inputs, cards, and panels. */
+
+:root {
+	--otr-ease: cubic-bezier(0.22, 1, 0.36, 1);
+	--otr-press: 100ms;
+	--otr-fast: 160ms;
+	--otr-med: 240ms;
+}
+
+@keyframes otr-paper-in {
+	from { opacity: 0; }
+	to { opacity: 1; }
+}
+
+@keyframes otr-card-in {
+	from { opacity: 0; transform: translateY(-28px); }
+	to { opacity: 1; transform: none; }
+}
+
+@keyframes otr-slide-in {
+	from { opacity: 0; transform: translateY(-36px); }
+	to { opacity: 1; transform: none; }
+}
+
+@keyframes otr-panel-in {
+	from { opacity: 0; transform: translateY(-18px); }
+	to { opacity: 1; transform: none; }
+}
+
+@keyframes otr-menu-in {
+	from { opacity: 0; translate: 0 -16px; }
+	to { opacity: 1; translate: 0 0; }
+}
+
+@keyframes otr-dialog-in {
+	from { opacity: 0; transform: translateY(10px) scale(0.98); }
+	to { opacity: 1; transform: none; }
+}
+
+@keyframes otr-scrim-in {
+	from { opacity: 0; }
+	to { opacity: 1; }
+}
+
+@keyframes otr-toast-in {
+	from { opacity: 0; transform: translateY(10px); }
+	to { opacity: 1; transform: none; }
+}
+
+@keyframes otr-updated {
+	0% { box-shadow: 0 0 0 0 rgba(2, 133, 255, 0.28); }
+	100% { box-shadow: 0 0 0 0 rgba(2, 133, 255, 0); }
+}
+
+@keyframes otr-shimmer {
+	from { background-position: 100% 0; }
+	to { background-position: -100% 0; }
+}
+
+@keyframes otr-pending {
+	0%, 100% { opacity: 1; }
+	50% { opacity: 0.55; }
+}
+
+.otr-pwcn .pwcn-paper,
+.otr-login .login-confirm-box {
+	animation: otr-paper-in var(--otr-med) var(--otr-ease) backwards;
+}
+
+.otr-pwcn .item-list > .item-card:nth-child(-n+8),
+.otr-pwcn .item-list > .observe-row-wrap:nth-child(-n+8),
+.otr-pwcn .observe-list > .observe-row-wrap:nth-child(-n+8),
+.otr-pwcn .todo-card:nth-child(-n+8) {
+	animation: otr-card-in 420ms var(--otr-ease);
+}
+
+.otr-flip-restore .item-list > .item-card,
+.otr-flip-restore .item-list > .observe-row-wrap,
+.otr-flip-restore .observe-list > .observe-row-wrap {
+	animation: none;
+}
+
+.otr-pwcn .otr-slide-in {
+	animation: otr-slide-in 420ms var(--otr-ease);
+}
+
+.otr-pwcn .item-card.is-flipping,
+.otr-pwcn .observe-row-wrap.is-flipping {
+	position: relative;
+	z-index: 7;
+	will-change: transform;
+}
+
+.otr-pwcn .item-list > .item-card:nth-child(1),
+.otr-pwcn .item-list > .observe-row-wrap:nth-child(1),
+.otr-pwcn .observe-list > .observe-row-wrap:nth-child(1),
+.otr-pwcn .todo-card:nth-child(1) { animation-delay: 20ms; }
+.otr-pwcn .item-list > .item-card:nth-child(2),
+.otr-pwcn .item-list > .observe-row-wrap:nth-child(2),
+.otr-pwcn .observe-list > .observe-row-wrap:nth-child(2),
+.otr-pwcn .todo-card:nth-child(2) { animation-delay: 45ms; }
+.otr-pwcn .item-list > .item-card:nth-child(3),
+.otr-pwcn .item-list > .observe-row-wrap:nth-child(3),
+.otr-pwcn .observe-list > .observe-row-wrap:nth-child(3),
+.otr-pwcn .todo-card:nth-child(3) { animation-delay: 70ms; }
+.otr-pwcn .item-list > .item-card:nth-child(4),
+.otr-pwcn .item-list > .observe-row-wrap:nth-child(4),
+.otr-pwcn .observe-list > .observe-row-wrap:nth-child(4),
+.otr-pwcn .todo-card:nth-child(4) { animation-delay: 95ms; }
+.otr-pwcn .item-list > .item-card:nth-child(5),
+.otr-pwcn .item-list > .observe-row-wrap:nth-child(5),
+.otr-pwcn .observe-list > .observe-row-wrap:nth-child(5),
+.otr-pwcn .todo-card:nth-child(5) { animation-delay: 120ms; }
+.otr-pwcn .item-list > .item-card:nth-child(6),
+.otr-pwcn .item-list > .observe-row-wrap:nth-child(6),
+.otr-pwcn .observe-list > .observe-row-wrap:nth-child(6),
+.otr-pwcn .todo-card:nth-child(6) { animation-delay: 145ms; }
+.otr-pwcn .item-list > .item-card:nth-child(7),
+.otr-pwcn .item-list > .observe-row-wrap:nth-child(7),
+.otr-pwcn .observe-list > .observe-row-wrap:nth-child(7),
+.otr-pwcn .todo-card:nth-child(7) { animation-delay: 170ms; }
+.otr-pwcn .item-list > .item-card:nth-child(8),
+.otr-pwcn .item-list > .observe-row-wrap:nth-child(8),
+.otr-pwcn .observe-list > .observe-row-wrap:nth-child(8),
+.otr-pwcn .todo-card:nth-child(8) { animation-delay: 195ms; }
+
+.otr-pwcn .btn,
+.otr-pwcn .pwcn-search-submit,
+.otr-pwcn .pwcn-icon-btn,
+.otr-pwcn .pwcn-account-item,
+.otr-pwcn .list-view-pill,
+.otr-pwcn .otr-list-switch,
+.otr-pwcn .undo-fab,
+.otr-pwcn .narrow-logout-pill,
+.otr-pwcn .new-item-toggle,
+.otr-login .btn,
+.otr-login .login-numpad-key,
+.login-captcha-img {
+	transition:
+		transform var(--otr-press) ease-out,
+		background-color var(--otr-fast) ease,
+		border-color var(--otr-fast) ease,
+		color var(--otr-fast) ease,
+		box-shadow var(--otr-fast) ease,
+		opacity var(--otr-fast) ease;
+}
+
+.otr-pwcn .btn:hover:not(:disabled),
+.otr-pwcn .pwcn-search-submit:hover,
+.otr-pwcn .list-view-pill:hover,
+.otr-pwcn .undo-fab:hover,
+.otr-login .btn:hover:not(:disabled) {
+	transform: translateY(-1px);
+}
+
+.otr-pwcn .btn:active:not(:disabled),
+.otr-pwcn .pwcn-search-submit:active,
+.otr-pwcn .pwcn-icon-btn:active,
+.otr-pwcn .pwcn-account-item:active,
+.otr-pwcn .list-view-pill:active,
+.otr-pwcn .undo-fab:active,
+.otr-pwcn .narrow-logout-pill:active,
+.otr-pwcn .new-item-toggle:active,
+.otr-login .btn:active:not(:disabled),
+.otr-login .login-numpad-key:active,
+.otr-pwcn .btn.is-pressed,
+.otr-login .btn.is-pressed {
+	transform: scale(0.97);
+}
+
+.otr-pwcn .item-card .btn:hover:not(:disabled),
+.otr-pwcn .observe-row-wrap .btn:hover:not(:disabled),
+.otr-pwcn .todo-card .btn:hover:not(:disabled) {
+	transform: none;
+}
+
+.otr-pwcn .btn.is-pending,
+.otr-pwcn .pwcn-search-submit.is-pending,
+.otr-login .btn.is-pending {
+	animation: otr-pending 0.9s ease-in-out infinite;
+	pointer-events: none;
+}
+
+.otr-pwcn .form-control,
+.otr-pwcn .form-select,
+.otr-pwcn textarea,
+.otr-pwcn input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]):not([type="file"]),
+.otr-login .form-control,
+.pwcn-search {
+	transition:
+		border-color var(--otr-fast) ease,
+		box-shadow var(--otr-fast) ease,
+		background-color var(--otr-fast) ease,
+		transform var(--otr-fast) var(--otr-ease);
+}
+
+.pwcn-search:focus-within {
+	transform: translateY(-1px);
+}
+
+.otr-pwcn .pwcn-nav a {
+	transition: background-color var(--otr-fast) ease, color var(--otr-fast) ease, transform var(--otr-fast) var(--otr-ease);
+}
+
+.otr-pwcn .pwcn-nav a:hover,
+.otr-pwcn .pwcn-nav a:focus {
+	transform: translateX(3px);
+}
+
+.otr-pwcn .item-card,
+.otr-pwcn .observe-row-wrap,
+.otr-pwcn .todo-card,
+.otr-pwcn .list-filter-bar,
+.otr-pwcn #command-panel,
+.otr-pwcn .todo-add-form {
+	transition: box-shadow 180ms ease, border-color 150ms ease, opacity 180ms ease, filter 180ms ease;
+}
+
+.otr-pwcn .item-card.is-busy,
+.otr-pwcn .observe-row-wrap.is-busy {
+	opacity: 0.72;
+	filter: saturate(0.92);
+}
+
+.otr-pwcn .item-card.is-busy.is-optimistic,
+.otr-pwcn .observe-row-wrap.is-busy.is-optimistic {
+	opacity: 1;
+	filter: none;
+}
+
+.otr-pwcn .item-card.is-optimistic .item-overall-status::after,
+.otr-pwcn .observe-row-wrap.is-optimistic .observe-line::after {
+	content: " · " attr(data-processing-label);
+	color: #6e6e73;
+	font-weight: 500;
+}
+
+.otr-pwcn .item-card.is-updated,
+.otr-pwcn .observe-row-wrap.is-updated {
+	animation: otr-updated 520ms var(--otr-ease);
+	box-shadow: 0 0 0 3px rgba(2, 133, 255, 0.22);
+}
+
+.otr-pwcn .item-card.is-leaving,
+.otr-pwcn .observe-row-wrap.is-leaving {
+	opacity: 0;
+	transform: translateY(-18px) scale(0.98);
+	transition: opacity 220ms ease, transform 220ms var(--otr-ease);
+}
+
+.otr-pwcn .item-full-panel:not(.d-none),
+.otr-pwcn .item-gallery-panel:not(.d-none),
+.otr-pwcn [id^="summary-edit-"]:not(.d-none),
+.otr-pwcn .otr-reveal {
+	animation: otr-panel-in 360ms var(--otr-ease);
+}
+
+.otr-panel-loading {
+	min-height: 2.6rem;
+}
+
+.otr-panel-loading-bar {
+	height: 0.7rem;
+	margin: 0.55rem 0;
+	border-radius: 999px;
+	background: linear-gradient(90deg, rgba(13, 13, 13, 0.06), rgba(2, 133, 255, 0.16), rgba(13, 13, 13, 0.06));
+	background-size: 200% 100%;
+	animation: otr-shimmer 1s linear infinite;
+}
+
+.pwcn-account-menu:not(.d-none),
+.otr-pwcn .dropdown-menu.show {
+	animation: otr-menu-in var(--otr-med) var(--otr-ease);
+}
+
+.otr-pwcn .dropdown-menu .dropdown-item {
+	transition: background-color var(--otr-fast) ease, color var(--otr-fast) ease, padding-left var(--otr-fast) ease;
+}
+
+.otr-pwcn .dropdown-menu .dropdown-item:hover,
+.otr-pwcn .dropdown-menu .dropdown-item:focus {
+	padding-left: 1.15rem;
+}
+
+.undo-confirm-overlay:not(.d-none),
+.profile-edit-overlay:not(.d-none),
+.yellow-export-overlay:not(.d-none),
+.observe-edit-overlay:not(.d-none),
+.login-numpad:not(.d-none) {
+	animation: otr-scrim-in var(--otr-fast) ease;
+}
+
+.undo-confirm-overlay:not(.d-none) .undo-confirm-box,
+.profile-edit-overlay:not(.d-none) .profile-edit-box,
+.yellow-export-overlay:not(.d-none) .yellow-export-box,
+.observe-edit-overlay:not(.d-none) .observe-edit-box,
+.login-numpad:not(.d-none) .login-numpad-card {
+	animation: otr-dialog-in var(--otr-med) var(--otr-ease);
+}
+
+.toast-capsule {
+	animation: otr-toast-in var(--otr-med) var(--otr-ease);
+}
+
+.list-filter-option {
+	transition: transform var(--otr-press) ease-out, color var(--otr-fast) ease;
+}
+
+.list-filter-option:active {
+	transform: scale(0.98);
+}
+
+.list-filter-swatch {
+	transform: none;
+	box-shadow: none;
+}
+
+.list-filter-option:has(input:checked) .list-filter-swatch {
+	transform: none;
+	box-shadow: none;
+}
+
+#list-filter-form.is-submitting,
+.pwcn-search.is-submitting {
+	opacity: 0.72;
+}
+
+.gallery-thumb-btn {
+	overflow: hidden;
+	transition: transform var(--otr-fast) var(--otr-ease), box-shadow var(--otr-fast) ease;
+}
+
+.gallery-thumb-btn img {
+	transition: transform 220ms var(--otr-ease);
+}
+
+.gallery-thumb-btn:hover {
+	transform: translateY(-1px);
+	box-shadow: 0 6px 16px rgba(13, 13, 13, 0.1);
+}
+
+.gallery-thumb-btn:hover img {
+	transform: scale(1.04);
+}
+
+.login-captcha-img {
+	cursor: pointer;
+}
+
+.login-captcha-img:hover {
+	transform: translateY(-1px);
+}
+
+.login-captcha-img:active {
+	transform: scale(0.98);
+}
+
+@media (orientation: portrait) {
+	.otr-pwcn .pwcn-sidebar {
+		display: block;
+		transform: translateY(8px) scale(0.985);
+		transform-origin: center;
+		opacity: 0;
+		visibility: hidden;
+		pointer-events: none;
+		transition: transform var(--otr-med) var(--otr-ease), opacity var(--otr-fast) ease, visibility var(--otr-fast) ease;
+	}
+
+	.otr-pwcn.pwcn-nav-open .pwcn-sidebar,
+	.otr-pwcn .pwcn-nav-checkbox:checked ~ .pwcn-shell .pwcn-sidebar {
+		display: block;
+		transform: none;
+		opacity: 1;
+		visibility: visible;
+		pointer-events: auto;
+	}
+
+	.otr-pwcn .pwcn-nav-mask {
+		opacity: 0;
+		pointer-events: none;
+		transition: opacity var(--otr-fast) ease;
+	}
+
+	.otr-pwcn.pwcn-nav-open .pwcn-nav-mask,
+	.otr-pwcn .pwcn-nav-mask.is-open {
+		opacity: 1;
+		pointer-events: auto;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		transition-duration: 0.01ms !important;
+		scroll-behavior: auto !important;
+	}
+
+	.otr-pwcn .btn:hover:not(:disabled),
+	.otr-pwcn .pwcn-search-submit:hover,
+	.otr-pwcn .pwcn-nav a:hover,
+	.pwcn-search:focus-within,
+	.gallery-thumb-btn:hover,
+	.gallery-thumb-btn:hover img {
+		transform: none;
+	}
+}

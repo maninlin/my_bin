@@ -1,0 +1,12 @@
+bind = '0.0.0.0:'
+user = 'root'
+workers = 1
+threads = 2
+backlog = 512
+chdir = '/www/wwwroot/47.99.196.56/出入库'
+access_log_format = '%(t)s %(p)s %(h)s "%(r)s" %(s)s %(L)s %(b)s %(f)s" "%(a)s"'
+loglevel = 'info'
+worker_class = 'sync'
+errorlog = chdir + '/logs/error.log'
+accesslog = chdir + '/logs/access.log'
+pidfile = chdir + '/logs/aaaain.pid'

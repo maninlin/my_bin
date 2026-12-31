@@ -1,0 +1,58 @@
+<div class="observe-row-wrap item-card-cat-{{ row.card_category }}{% if row.is_me_blue_card %} item-card-cat-me-blue{% endif %}{% if row.is_me_deal_pending_card %} item-card-cat-me-deal-pending{% endif %} item-owner-{{ row.owner_marker_category }}{% if row.owner_marker_split_gray %} item-owner-sold{% endif %}{% if not row.in_observe %} observe-row-done{% endif %}"
+     data-system-id="{{ row.system_id }}"
+     data-list-category="{{ row.card_category }}"
+     data-base-status="{{ row.status }}"
+     data-sort-jin="{{ row.sort_jin }}"
+     data-sort-me-color="{{ row.sort_me_color }}"
+     data-sort-me-status="{{ row.sort_me_status }}"
+     data-updated-at="{{ row.updated_at }}"
+     data-join-date="{{ row.join_date }}">
+    <div class="observe-row{% if not row.in_observe %} observe-row-done{% endif %}"
+         data-system-id="{{ row.system_id }}"
+         data-status="{{ row.status }}"
+         data-line="{{ row.line }}"
+         data-user-code="{{ row.user_code }}"
+         data-name="{{ row.name }}"
+         data-description="{{ row.description }}"
+         data-list-price="{{ row.list_price }}"
+         data-repair-person="{{ row.repair_person }}"
+         data-show-price="{{ '1' if row.show_price else '0' }}"
+         data-show-repair-person="{{ '1' if row.show_repair_person else '0' }}"
+         data-in-observe="{{ '1' if row.in_observe else '0' }}">
+        <div class="observe-line-area">
+            <div class="observe-line observe-row-toggle" role="button" tabindex="0">{% if row.line %}{{ row.line }}{% else %}（无摘要）{% endif %}</div>
+            {% if can_write %}
+            <button type="button" class="btn btn-sm btn-outline-danger observe-undo-btn{% if not row.can_undo_next %} d-none{% endif %}">{{ tb('observe.undo') }}</button>
+            {% endif %}
+        </div>
+        <div class="observe-row-actions">
+            {% if can_write %}
+            {% if row.next_action and row.next_label %}
+            <button type="button" class="btn btn-sm btn-outline-primary observe-next-btn"
+                    data-action="{{ row.next_action }}">{{ row.next_label }}</button>
+            {% else %}
+            <button type="button" class="btn btn-sm btn-outline-primary observe-next-btn d-none" disabled></button>
+            {% endif %}
+            <button type="button" class="btn btn-sm btn-outline-secondary observe-edit-btn">{{ tb('observe.edit') }}</button>
+            {% if onway_page|default(false) %}
+            <span class="onway-inline-delete d-inline-flex align-items-center">
+                <button type="button"
+                        class="btn btn-sm btn-outline-danger onway-delete-arm-btn"
+                        data-confirm="0"
+                        data-system-id="{{ row.system_id }}">{{ tb('observe.delete') }}</button>
+                <form method="post"
+                      action="{{ url_for('items.delete_item', system_id=row.system_id) }}"
+                      class="d-none onway-delete-form action-form">
+                </form>
+            </span>
+            {% endif %}
+            {% endif %}
+        </div>
+    </div>
+    <div class="observe-row-detail d-none">
+        <div class="observe-row-detail-toolbar" role="button">
+            <button type="button" class="btn btn-sm btn-outline-secondary observe-collapse-btn">{{ tb('observe.collapse') }}</button>
+        </div>
+        <div class="observe-row-detail-body"></div>
+    </div>
+</div>

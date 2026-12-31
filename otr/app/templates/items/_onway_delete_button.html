@@ -1,0 +1,13 @@
+{# 路上页卡片常显删除：先点「删除」→「确定删除？」，点别处恢复 #}
+{% if can_write and not item.is_deleted and onway_page|default(false) %}
+<span class="onway-inline-delete d-inline-flex align-items-center">
+    <button type="button"
+            class="btn btn-sm btn-outline-danger onway-delete-arm-btn"
+            data-confirm="0"
+            data-system-id="{{ item.system_id }}">{{ tb('onway.delete') }}</button>
+    <form method="post"
+          action="{{ url_for('items.delete_item', system_id=item.system_id) }}"
+          class="d-none onway-delete-form action-form">
+    </form>
+</span>
+{% endif %}

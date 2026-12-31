@@ -1,0 +1,24 @@
+<div class="summary-fields d-flex flex-wrap gap-2 align-items-center">
+    {% include "items/_overall_status.html" %}
+    <span class="field-value field-date">{{ item.format_date(item.purchased_at) if item.purchased_at else item.created_at.strftime('%Y-%m-%d') }}</span>
+    <span class="field-value field-user-code">{{ item.user_code or '—' }}</span>
+    <span class="field-value field-name">{{ item.name or '—' }}</span>
+    <span class="field-value field-description">{{ item.description or '—' }}</span>
+
+    {% if item.show_me_fields %}
+    <span class="field-value">{{ item.format_price(item.list_price) }}</span>
+    <span class="field-value">{{ item.label_for('is_listed', item.is_listed) }}</span>
+    <span class="field-value">{{ item.label_for('is_sold', item.is_sold) }}</span>
+    <span class="field-value">{{ item.shipped_status_label() }}</span>
+    <span class="field-value">{{ item.label_for('is_deal_closed', item.is_deal_closed) }}</span>
+    {% endif %}
+
+    {% if item.show_repair_fields %}
+    <span class="field-value">{{ item.label_for('repair_status', item.repair_status) }}</span>
+    <span class="field-value">{{ item.repair_person or '—' }}</span>
+    {% endif %}
+
+    {% if item.show_handling_field %}
+    <span class="field-value">{{ item.label_for('handling_method', item.handling_method) }}</span>
+    {% endif %}
+</div>

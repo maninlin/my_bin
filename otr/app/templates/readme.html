@@ -1,0 +1,15 @@
+{% extends "base.html" %}
+
+{% block title %}readme - {{ app_brand }}{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h1 class="h3 mb-0">readme</h1>
+</div>
+
+<div class="card">
+    <div class="card-body">
+        <pre class="mb-0" style="white-space: pre-wrap; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;">{{ readme_content }}</pre>
+    </div>
+</div>
+{% endblock %}
